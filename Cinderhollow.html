@@ -1,0 +1,1406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cinderhollow</title>
+<style>
+:root{--bg:#0a0908;--ink:#e9dfc6;--dim:#a39878;--gold:#c9a45c;--gold2:#8a6d3b;--ember:#e8832e;--line:#4a3b24;
+--serif:'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif}
+*{box-sizing:border-box;margin:0;padding:0;user-select:none}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:var(--serif);overflow:hidden}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+button{font-family:var(--serif);cursor:pointer;color:var(--ink);background:linear-gradient(#2c2318,#1a140d);border:1px solid var(--gold2);border-radius:3px;padding:7px 13px;font-size:14px}
+button:hover:not(:disabled){filter:brightness(1.35);border-color:var(--gold)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary,button.sel{background:linear-gradient(#a85a1c,#6e3510);border-color:#e0a050}
+input,select{font-family:var(--serif);background:#0d0b09;border:1px solid var(--gold2);color:var(--ink);padding:8px 10px;border-radius:3px;font-size:15px;user-select:text;width:100%}
+#title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:9;background:radial-gradient(ellipse at 50% 70%,#1d1108,#050403 75%);overflow:auto}
+h1{font-size:54px;font-weight:400;letter-spacing:8px;color:#f3d79a;text-align:center;font-variant:small-caps;text-shadow:0 0 30px rgba(232,131,46,.55)}
+.box{background:linear-gradient(#1d1812,#120e0a);border:1px solid var(--gold2);border-radius:4px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+#menu{width:min(640px,94vw);display:flex;flex-direction:column;gap:9px;margin:auto}
+.row{display:flex;gap:8px;align-items:center}
+.small{font-size:13px;color:var(--dim)}
+#err{color:#e0584a;min-height:18px;font-size:14px}
+.panel{position:fixed;z-index:2;font-size:13px;line-height:1.45}
+#party{left:8px;top:8px;width:215px}
+#quests{right:8px;top:54px;width:240px}
+#top{right:8px;top:8px;display:flex;gap:6px;align-items:center}
+#log{left:8px;bottom:92px;width:min(360px,60vw);max-height:130px;overflow:hidden;pointer-events:none;text-shadow:0 1px 2px #000}
+#bar{left:50%;transform:translateX(-50%);bottom:8px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:max-content;max-width:96vw}
+#turn{left:50%;transform:translateX(-50%);top:8px;text-align:center;max-width:44vw}
+#talk{left:50%;top:50%;transform:translate(-50%,-50%);width:min(380px,92vw);display:flex;flex-direction:column;gap:8px;z-index:5}
+.meter{height:6px;background:#000;border:1px solid var(--line);margin:1px 0}
+.meter i{display:block;height:100%}
+#inv{left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,94vw);max-height:80vh;overflow:auto;z-index:6}
+#inv .it{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
+#inv .it span{flex:1}
+#mini{position:fixed;right:8px;bottom:64px;width:224px;height:168px;border:1px solid var(--gold2);z-index:2;cursor:pointer;background:#000}
+#mini.big{left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(92vw,110vh);height:auto;aspect-ratio:4/3;z-index:7}
+@media(max-width:700px){#quests{display:none}#party{width:150px}}
+.cr button{padding:4px 8px;font-size:13px}.cr .opts{display:flex;flex-wrap:wrap;gap:5px 6px;margin:3px 0 9px;align-items:center}.cr b{color:var(--gold)}.cr .row{margin-bottom:8px}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="title"><div id="menu">
+  <h1>Cinderhollow</h1>
+  <div class="box" style="display:flex;flex-direction:column;gap:8px">
+    <input id="name" maxlength="14" placeholder="Hero name">
+    <div id="creator"></div>
+  </div>
+  <div class="box" style="display:flex;flex-direction:column;gap:8px">
+    <b>Your world</b>
+    <select id="slot"></select>
+    <div class="row"><button class="primary" id="play">Play my world</button><button id="wipe">Delete this world</button></div>
+  </div>
+  <div class="box" style="display:flex;flex-direction:column;gap:8px">
+    <b>A friend's world</b>
+    <div class="row"><input id="code" maxlength="6" placeholder="Room code"><button id="join">Join</button></div>
+  </div>
+  <div id="err"></div>
+</div></div>
+
+<div id="hud" class="hidden">
+  <div id="party" class="panel box"></div>
+  <div id="top" class="panel"><span id="room"></span><button id="host">Host this world</button><button id="leave">Menu</button></div>
+  <div id="quests" class="panel box"></div>
+  <div id="turn" class="panel box hidden"></div>
+  <div id="log" class="panel"></div>
+  <div id="bar" class="panel"></div>
+  <div id="talk" class="panel box hidden"></div>
+  <div id="inv" class="panel box hidden"></div>
+  <canvas id="mini" width="640" height="480"></canvas>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+const rid = (n) => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[rnd(0, 31)]).join('');
+const Store = {
+  mem: {},
+  get(k, d) { try { const v = localStorage.getItem('ch3_' + k); return v ? JSON.parse(v) : d; } catch (e) { return this.mem[k] || d; } },
+  set(k, v) { try { localStorage.setItem('ch3_' + k, JSON.stringify(v)); } catch (e) { this.mem[k] = v; } }
+};
+
+// ---------- data ----------
+const K = 2.236, SC = 2.5 * K, W = 1430, H = 1073, TS = 48; // 5x the area of the old map; realm 2 is the same size
+const HOME = [0, 9]; let curRealm = -1, MAP, BIOME, SPAWNS, CHESTS;
+// tiles: 0 grass 1 road 2 water 3 obstacle 4 wall 5 plaza 6 stone floor 7 bridge 8 house
+// biomes: 0 meadow 1 forest 2 swamp 3 frost 4 moor 5 ash
+const TOWNS = [
+  { id: 'brindle', name: 'Brindlemoor', x: 150, y: 250 }, { id: 'mire', name: 'Mirefen Landing', x: 300, y: 345 },
+  { id: 'stone', name: 'Stonewatch', x: 345, y: 200 }, { id: 'frost', name: 'Frosthold', x: 225, y: 90 }, { id: 'gate', name: 'Cinder Gate', x: 490, y: 260 },
+  { id: 'green', name: 'Greenhallow', x: 200, y: 330 }, { id: 'barrow', name: 'Barrowmoor Rest', x: 140, y: 420 },
+  { id: 'rime', name: 'Rimeport', x: 430, y: 105 }, { id: 'ash', name: 'Ashfall Outpost', x: 565, y: 370 }
+];
+TOWNS.forEach((t) => { t.x = Math.round(t.x * K); t.y = Math.round(t.y * K); t.realm = 0; });
+TOWNS.push({ id: 'dawn', name: 'Dawnspire', x: 250, y: 560, realm: 1 }, { id: 'salt', name: 'Saltmarch', x: 520, y: 820, realm: 1 }, { id: 'gloam', name: 'Gloamwick', x: 760, y: 520, realm: 1 },
+  { id: 'thorn', name: 'Thornreach', x: 420, y: 260, realm: 1 }, { id: 'void', name: 'Voidwatch', x: 1050, y: 340, realm: 1 }, { id: 'sunk', name: 'Sunken Throne', x: 1180, y: 800, realm: 1 });
+const ROADS = [[[0,1],[0,2],[0,3],[2,4],[1,2],[1,4],[3,2],[0,5],[5,1],[5,6],[0,6],[3,7],[7,2],[4,8],[1,8]], [[9,10],[9,11],[9,12],[11,13],[11,14],[10,11],[12,13],[10,14],[12,11],[13,14]]];
+const NPCS_ALL = []; let NPCS = NPCS_ALL;
+[['Captain Hale','Odo the Trader'],['Ferrywoman Isk','Peddler Gum'],['Warden Sela','Smith Torvald'],['Elder Yrsa','Furrier Nils'],['Exile Corin','Ash Merchant Vey'],
+ ['Reeve Maud','Tinker Bram'],['Gravewarden Oss','Bone Dealer Pike'],['Harbourmaster Lenka','Net-Seller Fro'],['Scout Dray','Ember Smith Kael'],['Marshal Ivo','Quartermaster Tess'],['Tidewarden Brae','Salt Merchant Orn'],['Candlekeeper Wyn','Gloam Trader Suld'],['Thornwarden Elm','Hedge Smith Garrow'],['Captain Zera','Relic Dealer Cask'],['Steward Aldous','Last-Chance Vendor Mim']].forEach(([q, m], i) => {
+  const t = TOWNS[i];
+  NPCS_ALL.push({ id: 'q' + i, role: 'quest', town: i, name: q, x: t.x - 3, y: t.y - 2, col: '#c9a45c', hair: '#3a2616' });
+  NPCS_ALL.push({ id: 'm' + i, role: 'shop', town: i, name: m, x: t.x + 3, y: t.y + 2, col: '#5f8a48', hair: '#9a8a6a' });
+});
+NPCS_ALL.push({ id: 'p0', role: 'portal', town: 4, name: 'Gatekeeper Orm', x: TOWNS[4].x, y: TOWNS[4].y - 4, col: '#7a5ab0', hair: '#ddd' }, { id: 'p1', role: 'portal', town: 9, name: 'Gatekeeper Ilsa', x: TOWNS[9].x, y: TOWNS[9].y - 4, col: '#7a5ab0', hair: '#ddd' });
+const LIBN = ['Pell','Orsa','Quill','Vess','Tarn','Mabb','Corvin','Ilke','Dunmore','Sable','Ferro','Oriel','Wick','Nym','Hesper'];
+TOWNS.forEach((t, i) => NPCS_ALL.push({ id: 'l' + i, role: 'lib', town: i, name: 'Archivist ' + LIBN[i], x: t.x - 1, y: t.y + 6, col: '#8a5ab0', hair: '#ddd' }));
+const ATTRN = { str: 'Strength', fin: 'Finesse', int: 'Intelligence', con: 'Constitution', wit: 'Wits' };
+const SCHOOLS = { basic: 'Basic', war: 'Warfare', hunt: 'Huntsman', pyro: 'Pyrokinetic', hydro: 'Hydrosophist', aero: 'Aerotheurge', earth: 'Geomancer', death: 'Necromancer', rune: 'Runecraft' };
+const TALENTS = {
+  tough: ['Thick-Blooded', '+20% max health.'], glass: ['Glass Cannon', '+25% damage, -20% max health.'], plated: ['Plated', '+30% physical and magic armour.'],
+  lucky: ['Lucky Strike', '+10% critical chance.'], swift: ['Quick Hands', '+1 action point each turn.'], leech: ['Bloodthirst', 'Heal for 15% of the damage you deal.'],
+  eagle: ['Eagle Eye', '+2 range on ranged skills.'], scav: ['Scavenger', '+25% gold and more draughts from kills.'], pyrolord: ['Pyromaniac', '+25% fire damage.'],
+  elemental: ['Elementalist', '+15% damage with all magic.'], brute: ['Brute Force', '+20% physical damage.'], sage: ['Quick Study', '+25% experience.']
+};
+const PRESETS = {
+  warrior: { label: 'Warrior', title: 'Warrior', main: 'str', weapons: ['sword', 'axe', 'mace'], armor: 0, attr: { str: 10, fin: 4, int: 2, con: 9, wit: 5 }, skills: ['attack', 'bash', 'bulwark', 'hurl'], tal: ['tough', 'brute'], col: '#a8432c', hair: '#3a2414' },
+  ranger: { label: 'Ranger', title: 'Ranger', main: 'fin', weapons: ['bow'], armor: 1, attr: { str: 3, fin: 11, int: 2, con: 6, wit: 8 }, skills: ['shot', 'cripple', 'poisondart'], tal: ['eagle', 'lucky'], col: '#4f7a34', hair: '#a8602a' },
+  mage: { label: 'Mage', title: 'Mage', main: 'int', weapons: ['staff', 'wand'], armor: 2, attr: { str: 2, fin: 3, int: 12, con: 6, wit: 7 }, skills: ['staff', 'firebolt', 'ice'], tal: ['elemental', 'sage'], col: '#4f6fc4', hair: '#3a2414' },
+  librarian: { label: 'Librarian (rune magic, learns from books)', title: 'Librarian', main: 'int', weapons: ['staff', 'wand'], armor: 2, attr: { str: 2, fin: 2, int: 14, con: 5, wit: 7 }, skills: ['runebolt'], tal: ['sage', 'elemental'], col: '#7a4a9a', hair: '#2a2a2a', only: 'rune' },
+  blade: { label: 'Spellblade (hybrid)', title: 'Spellblade', main: 'str', weapons: ['sword', 'staff'], armor: 1, attr: { str: 8, fin: 3, int: 8, con: 6, wit: 5 }, skills: ['attack', 'firebolt', 'bulwark', 'ice'], tal: ['elemental', 'tough'], col: '#7a4a9a', hair: '#201810' },
+  necro: { label: 'Necromancer (death magic only)', title: 'Necromancer', main: 'int', weapons: ['staff', 'wand'], armor: 2, attr: { str: 2, fin: 3, int: 12, con: 6, wit: 7 }, skills: ['boneshard', 'raise', 'wither'], tal: ['elemental', 'sage'], col: '#4a2a6a', hair: '#d8d0c0', only: 'death' },
+  custom: { label: 'Blank slate (build it all)', title: 'Adventurer', main: 'str', weapons: ['sword'], armor: 1, attr: { str: 6, fin: 6, int: 6, con: 6, wit: 6 }, skills: [], tal: [], col: '#7a6a9a', hair: '#3a2414' }
+};
+const SKILLS = {
+  attack: { name: 'Attack', ap: 2, cd: 0, rng: 1, tgt: 'enemy', dmg: ['phys', 1] },
+  shot: { name: 'Bow Shot', ap: 2, cd: 0, rng: 8, tgt: 'enemy', dmg: ['phys', .9] },
+  staff: { name: 'Staff Spark', ap: 2, cd: 0, rng: 6, tgt: 'enemy', dmg: ['magic', .9] },
+  bash: { name: 'Crushing Blow', ap: 3, cd: 2, rng: 1, tgt: 'enemy', dmg: ['phys', 1.6], st: ['stunned', 1], tip: 'Stuns if physical armour is gone.' },
+  whirl: { name: 'Whirlwind', ap: 3, cd: 3, rng: 0, tgt: 'self', r: 1, dmg: ['phys', 1.3], st: ['bleeding', 3], tip: 'Hits everything next to you.' },
+  rally: { name: 'War Cry', ap: 1, cd: 4, rng: 0, tgt: 'self', st: ['rally', 2], armour: .4, tip: '25% more damage, restores armour.' },
+  quake: { name: 'Earthshatter', ap: 4, cd: 4, rng: 0, tgt: 'self', r: 2, dmg: ['phys', 1.8], st: ['stunned', 1], tip: 'Huge ring around you.' },
+  cripple: { name: 'Crippling Shot', ap: 3, cd: 2, rng: 8, tgt: 'enemy', dmg: ['phys', 1.4], st: ['slowed', 2] },
+  venom: { name: 'Venom Arrow', ap: 3, cd: 3, rng: 8, tgt: 'tile', r: 1, dmg: ['magic', .8], st: ['poisoned', 3], surf: ['poison', 3], tip: 'Leaves a flammable pool.' },
+  sprint: { name: 'Sprint', ap: 1, cd: 3, rng: 0, tgt: 'self', st: ['sprint', 2], tip: 'Move twice as far.' },
+  volley: { name: 'Arrow Volley', ap: 4, cd: 4, rng: 8, tgt: 'tile', r: 2, dmg: ['phys', 1.4], st: ['bleeding', 3] },
+  firebolt: { name: 'Firebolt', ap: 2, cd: 1, rng: 7, tgt: 'tile', r: 0, dmg: ['fire', 1.3], st: ['burning', 2], tip: 'Ignites oil and poison.' },
+  oil: { name: 'Oil Flask', ap: 1, cd: 2, rng: 7, tgt: 'tile', r: 1, surf: ['oil', 4], st: ['slowed', 1] },
+  fireball: { name: 'Fireball', ap: 4, cd: 3, rng: 7, tgt: 'tile', r: 1, dmg: ['fire', 1.6], st: ['burning', 2], surf: ['fire', 2] },
+  meteor: { name: 'Meteor', ap: 5, cd: 5, rng: 8, tgt: 'tile', r: 2, dmg: ['fire', 2.2], st: ['burning', 2], surf: ['fire', 3] },
+  rain: { name: 'Rain', ap: 2, cd: 2, rng: 7, tgt: 'tile', r: 2, surf: ['water', 4], st: ['wet', 3], tip: 'Puts out fire. Sets up ice and lightning.' },
+  ice: { name: 'Ice Shard', ap: 2, cd: 1, rng: 7, tgt: 'enemy', dmg: ['water', 1.2], st: ['chilled', 2], tip: 'Freezes wet targets.' },
+  zap: { name: 'Lightning', ap: 3, cd: 2, rng: 7, tgt: 'tile', r: 0, dmg: ['air', 1.4], st: ['shocked', 1], tip: 'Electrifies water.' },
+  mend: { name: 'Mend', ap: 2, cd: 2, rng: 6, tgt: 'ally', heal: .4, tip: 'Heals a hero.' },
+  storm: { name: 'Tempest', ap: 5, cd: 5, rng: 8, tgt: 'tile', r: 2, dmg: ['air', 2], st: ['shocked', 1] },
+  hurl: { name: 'Hurl Axe', ap: 2, cd: 1, rng: 6, tgt: 'enemy', dmg: ['phys', 1.1], tip: 'Throw a weapon at range.' },
+  bulwark: { name: 'Bulwark', ap: 2, cd: 4, rng: 0, tgt: 'self', st: ['steady', 2], armour: .7, tip: 'Restores armour and resists stuns and freezes.' },
+  poisondart: { name: 'Poison Dart', ap: 2, cd: 1, rng: 7, tgt: 'enemy', dmg: ['magic', 1], st: ['poisoned', 3], tip: 'Poisons once magic armour is gone.' },
+  hail: { name: 'Hailstorm', ap: 3, cd: 2, rng: 7, tgt: 'tile', r: 1, dmg: ['water', 1], st: ['chilled', 2] },
+  frostnova: { name: 'Frost Nova', ap: 4, cd: 4, rng: 0, tgt: 'self', r: 2, dmg: ['water', 1.3], st: ['chilled', 2], tip: 'Freezing ring around you.' },
+  thunder: { name: 'Thunderclap', ap: 4, cd: 3, rng: 7, tgt: 'tile', r: 1, dmg: ['air', 1.5], st: ['shocked', 1] }
+};
+Object.assign(SKILLS, {
+  scorch: { name: 'Scorch', ap: 1, cd: 1, rng: 4, tgt: 'enemy', dmg: ['fire', .7], st: ['burning', 1], tip: 'Cheap, short-range burn.' },
+  wallfire: { name: 'Wall of Flame', ap: 3, cd: 3, rng: 7, tgt: 'tile', r: 1, surf: ['fire', 4], st: ['burning', 1], tip: 'Sets the ground ablaze for 4 turns.' },
+  cinders: { name: 'Cinder Rain', ap: 3, cd: 2, rng: 7, tgt: 'tile', r: 2, dmg: ['fire', 1], st: ['burning', 2], surf: ['fire', 2] },
+  firering: { name: 'Ring of Fire', ap: 4, cd: 4, rng: 0, tgt: 'self', r: 2, dmg: ['fire', 1.4], st: ['burning', 2], tip: 'A burning ring around you.' },
+  immolate: { name: 'Immolate', ap: 3, cd: 4, rng: 6, tgt: 'enemy', dmg: ['fire', 2.1], st: ['burning', 3], tip: 'Massive single-target burn.' },
+  geyser: { name: 'Geyser', ap: 3, cd: 2, rng: 7, tgt: 'tile', r: 1, dmg: ['water', 1.1], st: ['wet', 2], surf: ['water', 3] },
+  icearmor: { name: 'Ice Armour', ap: 2, cd: 4, rng: 0, tgt: 'self', st: ['steady', 2], armour: .6, tip: 'Restores armour and resists stuns.' },
+  icelance: { name: 'Ice Lance', ap: 3, cd: 2, rng: 8, tgt: 'enemy', dmg: ['water', 1.7], st: ['chilled', 2] },
+  restore: { name: 'Restoring Wave', ap: 3, cd: 3, rng: 6, tgt: 'ally', heal: .65, tip: 'Heals a hero for 65%.' },
+  blizzard: { name: 'Blizzard', ap: 5, cd: 5, rng: 8, tgt: 'tile', r: 2, dmg: ['water', 1.8], st: ['chilled', 2], surf: ['water', 2], tip: 'Freezes anything left wet.' },
+  gust: { name: 'Gust', ap: 2, cd: 1, rng: 6, tgt: 'enemy', dmg: ['air', .9], st: ['slowed', 1] },
+  tailwind: { name: 'Tailwind', ap: 1, cd: 4, rng: 0, tgt: 'self', st: ['sprint', 2], armour: .3, tip: 'Move twice as far and restore some armour.' },
+  chain: { name: 'Chain Lightning', ap: 3, cd: 3, rng: 7, tgt: 'tile', r: 2, dmg: ['air', 1.2], st: ['shocked', 1], tip: 'Arcs through everyone in the area.' },
+  staticf: { name: 'Static Field', ap: 3, cd: 4, rng: 7, tgt: 'tile', r: 1, surf: ['electric', 2], tip: 'Charges the ground. Shocks all who stand in it.' },
+  cyclone: { name: 'Cyclone', ap: 4, cd: 4, rng: 7, tgt: 'tile', r: 2, dmg: ['air', 1.5], st: ['slowed', 2] },
+  spike: { name: 'Stone Spike', ap: 2, cd: 1, rng: 7, tgt: 'enemy', dmg: ['earth', 1.2], st: ['slowed', 1], tip: 'Earth damage hits physical armour.' },
+  mudslide: { name: 'Mudslide', ap: 2, cd: 2, rng: 7, tgt: 'tile', r: 2, surf: ['mud', 4], st: ['slowed', 2], tip: 'Slows everyone who walks through.' },
+  stoneskin: { name: 'Stoneskin', ap: 2, cd: 4, rng: 0, tgt: 'self', st: ['stoneskin', 3], armour: .5, tip: 'Take 30% less damage for 3 turns.' },
+  rockfall: { name: 'Rockfall', ap: 4, cd: 3, rng: 7, tgt: 'tile', r: 1, dmg: ['earth', 1.7], st: ['stunned', 1], tip: 'Stuns if physical armour is gone.' },
+  rift: { name: 'Tectonic Rift', ap: 5, cd: 5, rng: 0, tgt: 'self', r: 3, dmg: ['earth', 2], st: ['stunned', 1], tip: 'A huge quake all around you.' },
+  boneshard: { name: 'Bone Shard', ap: 2, cd: 0, rng: 7, tgt: 'enemy', dmg: ['death', 1], tip: 'Your basic death bolt.' },
+  raise: { name: 'Raise Corpse', ap: 3, cd: 1, rng: 6, tgt: 'tile', summon: 1, tip: 'Raise a corpse to fight for 3 turns. Max 4 at once.' },
+  wither: { name: 'Wither', ap: 2, cd: 2, rng: 7, tgt: 'enemy', dmg: ['death', .6], st: ['withering', 3], tip: 'Rots a target once magic armour is gone.' },
+  blackflame: { name: 'Black Flames', ap: 3, cd: 2, rng: 7, tgt: 'tile', r: 1, dmg: ['death', 1.3], st: ['withering', 2], surf: ['blackfire', 3], tip: 'Cursed fire that lingers on the ground.' },
+  drain: { name: 'Life Drain', ap: 3, cd: 2, rng: 6, tgt: 'enemy', dmg: ['death', 1.1], drain: .6, tip: 'Heals you for 60% of the damage dealt.' },
+  deathnova: { name: 'Death Nova', ap: 4, cd: 4, rng: 0, tgt: 'self', r: 2, dmg: ['death', 1.5], st: ['withering', 2], tip: 'A ring of rot around you.' },
+  horde: { name: 'Call the Horde', ap: 5, cd: 5, rng: 6, tgt: 'tile', r: 1, summon: 3, tip: 'Raise up to 3 corpses around a tile.' },
+  soulrend: { name: 'Soul Rend', ap: 4, cd: 3, rng: 7, tgt: 'enemy', dmg: ['death', 2.3], drain: .3, tip: 'Tears at the soul. Heals you a little.' },
+  runebolt: { name: 'Rune Bolt', ap: 2, cd: 0, rng: 7, tgt: 'enemy', dmg: ['rune', 1], tip: 'A glowing rune is thrown, then bursts on impact.' },
+  wardrune: { name: 'Warding Rune', ap: 2, cd: 4, rng: 0, tgt: 'self', st: ['steady', 2], armour: .7, tip: 'A rune spins around you as a shield.' },
+  snarerune: { name: 'Snare Rune', ap: 3, cd: 2, rng: 7, tgt: 'tile', r: 1, dmg: ['rune', .6], st: ['slowed', 1], surf: ['rune', 3], tip: 'A rune is carved into the ground and slows all who cross it.' },
+  mendrune: { name: 'Rune of Mending', ap: 3, cd: 3, rng: 6, tgt: 'ally', heal: .6, tip: 'A soft rune settles on an ally and knits wounds.' },
+  golemrune: { name: 'Rune Golem', ap: 4, cd: 3, rng: 6, tgt: 'tile', summon: 1, form: 'golem', tip: 'A rune takes form as a stone golem for 4 turns.' },
+  blazerune: { name: 'Blazing Glyph', ap: 3, cd: 2, rng: 7, tgt: 'tile', r: 1, dmg: ['rune', 1.5], st: ['burning', 2], surf: ['fire', 2], tip: 'A fire rune carves itself into the ground and bursts.' },
+  sunder: { name: 'Sunder Rune', ap: 3, cd: 3, rng: 7, tgt: 'enemy', dmg: ['rune', 1.4], st: ['stunned', 1], tip: 'The rune hammers its target. Stuns if physical armour is gone.' },
+  bladerune: { name: 'Rune Blades', ap: 5, cd: 5, rng: 6, tgt: 'tile', r: 1, summon: 3, form: 'blade', tip: 'Runes take form as 3 spectral blades for 3 turns.' },
+  ruinrune: { name: 'Rune of Ruin', ap: 5, cd: 5, rng: 8, tgt: 'tile', r: 3, dmg: ['rune', 2.6], st: ['stunned', 1], tip: 'A vast rune unfolds across the sky and falls.' }
+});
+const okSc = (c, sc) => (c.only ? sc === c.only : sc !== 'death' && sc !== 'rune');
+const onlyOf = (m) => (m.only === 'death' || m.only === 'rune' ? m.only : '');
+const BOOKABLE = () => Object.keys(SKILLS).filter((id) => SKILLS[id].sc && !['basic', 'war', 'hunt', 'death'].includes(SKILLS[id].sc));
+const libMax = (t) => (t < 9 ? [2, 3, 3, 4, 5, 3, 4, 4, 5][t] : 6);
+const QUIZ = {};
+function mathQ(lv) {
+  const r = rnd;
+  if (lv <= 2) { const x = r(12, 69), y = r(12, 69); return r(0, 1) ? [x + ' + ' + y, x + y] : [(x + y) + ' − ' + y, x]; }
+  if (lv <= 4) { const t = r(0, 2); if (t === 0) { const x = r(6, 15), y = r(6, 15); return [x + ' × ' + y, x * y]; } if (t === 1) { const y = r(3, 12), a = r(6, 25); return [a * y + ' ÷ ' + y, a]; } const x = r(120, 899), y = r(120, 899); return [x + ' + ' + y, x + y]; }
+  if (lv <= 6) { const t = r(0, 2); if (t === 0) { const x = r(4, 12), y = r(4, 12), z = r(5, 40); return [x + ' × ' + y + ' + ' + z, x * y + z]; } if (t === 1) { const x = r(3, 9), y = r(3, 9), z = r(2, 9); return ['(' + x + ' + ' + y + ') × ' + z, (x + y) * z]; } const p = [10, 20, 25, 50][r(0, 3)], b = r(1, 20) * 20; return [p + '% of ' + b, p * b / 100]; }
+  if (lv <= 8) { const t = r(0, 2); if (t === 0) { const a = r(2, 9), x = r(2, 15), b = r(1, 30); return ['Solve for x: ' + a + 'x + ' + b + ' = ' + (a * x + b), x]; } if (t === 1) { const n = r(13, 25); return [n + '²', n * n]; } const a = r(6, 14), b = r(6, 14), c = r(3, 9), d = r(3, 9); return [a + ' × ' + b + ' − ' + c + ' × ' + d, a * b - c * d]; }
+  const t = r(0, 2);
+  if (t === 0) { const a = r(11, 29), b = r(11, 29); return [a + ' × ' + b, a * b]; }
+  if (t === 1) { const a = r(4, 9), c = r(1, a - 2), x = r(3, 15), b = r(1, 25), d = b + (a - c) * x; return ['Solve for x: ' + a + 'x + ' + b + ' = ' + c + 'x + ' + d, x]; }
+  const a = r(5, 20), b = r(5, 20), c = r(12, 30), d = r(2, 11); return ['(' + a + ' + ' + b + ') × (' + c + ' − ' + d + ')', (a + b) * (c - d)];
+}
+function learnBook(h, z) {
+  if (!h.known.includes(z.s)) h.known.push(z.s);
+  if (z.own) h.books = (h.books || []).filter((b) => b !== z.s);
+  h.quiz = null; delete QUIZ[h.id];
+  log(h.name + ' masters ' + SKILLS[z.s].name + '!'); fx({ k: 'level', x: h.x, y: h.y });
+}
+const ELEM = ['pyro', 'hydro', 'aero', 'earth', 'death', 'rune'];
+const need = (s) => (ELEM.includes(s.sc) ? Math.floor((s.lv - 1) / 2) : 0);
+const LV = { runebolt: 1, wardrune: 2, snarerune: 3, mendrune: 3, golemrune: 4, blazerune: 5, sunder: 6, bladerune: 7, ruinrune: 9, scorch: 1, wallfire: 3, cinders: 4, firering: 5, immolate: 6, geyser: 2, icearmor: 2, icelance: 4, restore: 5, blizzard: 8, gust: 1, tailwind: 3, chain: 4, staticf: 6, cyclone: 9, spike: 1, mudslide: 1, stoneskin: 3, rockfall: 5, rift: 7, boneshard: 1, raise: 1, wither: 1, blackflame: 2, drain: 3, deathnova: 4, horde: 6, soulrend: 7, attack: 1, shot: 1, staff: 1, hurl: 1, bash: 1, bulwark: 1, whirl: 2, rally: 4, quake: 7, cripple: 1, poisondart: 1, venom: 2, sprint: 3, volley: 7, firebolt: 1, oil: 1, fireball: 3, meteor: 7, rain: 1, ice: 1, hail: 3, mend: 3, frostnova: 5, zap: 2, thunder: 5, storm: 7 };
+const SCH = { basic: ['attack', 'shot', 'staff', 'hurl'], war: ['bash', 'bulwark', 'whirl', 'rally', 'quake'], hunt: ['cripple', 'poisondart', 'venom', 'sprint', 'volley'], pyro: ['firebolt', 'oil', 'scorch', 'wallfire', 'fireball', 'cinders', 'firering', 'immolate', 'meteor'], hydro: ['rain', 'ice', 'hail', 'mend', 'frostnova', 'geyser', 'icearmor', 'icelance', 'restore', 'blizzard'], aero: ['zap', 'thunder', 'storm', 'gust', 'tailwind', 'chain', 'staticf', 'cyclone'], earth: ['spike', 'mudslide', 'stoneskin', 'rockfall', 'rift'], death: ['boneshard', 'raise', 'wither', 'blackflame', 'drain', 'deathnova', 'horde', 'soulrend'], rune: ['runebolt', 'wardrune', 'snarerune', 'mendrune', 'golemrune', 'blazerune', 'sunder', 'bladerune', 'ruinrune'] };
+for (const [sc, ids] of Object.entries(SCH)) for (const id of ids) { SKILLS[id].sc = sc; SKILLS[id].lv = LV[id]; }
+const STATUS = {
+  burning: { n: 'Burning', arm: 'ma', dot: .3 }, poisoned: { n: 'Poisoned', arm: 'ma', dot: .25 }, bleeding: { n: 'Bleeding', arm: 'pa', dot: .28 },
+  stunned: { n: 'Stunned', arm: 'pa', skip: 1 }, frozen: { n: 'Frozen', arm: 'ma', skip: 1 }, shocked: { n: 'Shocked', arm: 'ma', skip: 1 },
+  slowed: { n: 'Slowed', arm: 'pa' }, chilled: { n: 'Chilled', arm: 'ma' }, wet: { n: 'Wet' }, rally: { n: 'Rallied' }, sprint: { n: 'Sprinting' }, steady: { n: 'Steadied' }, withering: { n: 'Withering', arm: 'ma', dot: .25 }, stoneskin: { n: 'Stoneskin' }
+};
+const F = (name, look, col, hp, pa, ma, dmg, xp, rng, sp, extra) => Object.assign({ name, look, col, hp, pa, ma, dmg, xp, rng, sp, gold: [2, 9] }, extra);
+const FOES = {
+  wolf: F('Grey Wolf','beast','#8b8d96',24,0,0,4,14,1), boar: F('Tusked Boar','boar','#6e5238',34,6,0,5,18,1),
+  bandit: F('Redtooth Bandit','man','#8a3a2a',30,10,2,5,20,1,'bash'), archer: F('Redtooth Archer','man','#6a4a2a',24,5,2,5,22,8,'cripple',{bow:1}),
+  hedge: F('Hedge-Mage','man','#5a2a5a',22,0,12,5,26,7,'firebolt',{staff:1}),
+  spider: F('Mire Spider','spider','#3c3446',30,4,6,5,24,1,'venom'), ghoul: F('Bog Ghoul','man','#7a8a6a',38,4,8,6,28,1,null,{skin:'#93a878'}),
+  skeleton: F('Hollow Skeleton','skeleton','#cfc7b0',32,14,0,6,26,1,'bash'), skelbow: F('Hollow Archer','skeleton','#bdb59f',24,8,0,6,26,8,null,{bow:1}),
+  priest: F('Hollow Priest','man','#4a3a6a',28,0,20,5,32,7,'fireball',{staff:1,skin:'#b8b0a0'}),
+  wraith: F('Barrow Wraith','wraith','#7ab0c8',32,0,24,6,36,7,'ice'),
+  frostwolf: F('Rime Wolf','beast','#d6e4ee',30,4,8,5,24,1), troll: F('Ice Troll','brute','#7d9aa8',62,20,8,8,46,1,'bash'),
+  imp: F('Cinder Imp','imp','#c8481c',26,0,14,6,30,6,'firebolt'), hound: F('Ash Hound','beast','#4a2a24',38,8,8,7,34,1),
+  cultist: F('Ember Cultist','man','#7a1c14',34,8,18,7,38,7,'fireball',{staff:1}), golem: F('Slag Golem','brute','#5a4a44',70,34,6,9,55,1,'whirl'),
+  maren: F('Redtooth Maren','man','#c02a20',120,30,10,8,200,1,'whirl',{boss:1}),
+  king: F('The Barrow King','skeleton','#e0d6a8',190,50,30,9,500,1,'quake',{boss:1,crown:1}),
+  mother: F('The Bog Mother','spider','#6a7a2a',220,25,45,9,600,1,'venom',{boss:1}),
+  tyrant: F('The Rime Tyrant','brute','#bfe6ff',260,60,40,10,800,1,'quake',{boss:1,crown:1}),
+  lich: F('The Ember Lich','skeleton','#ff9a4a',280,40,90,11,1500,8,'meteor',{boss:1,crown:1,staff:1})
+};
+Object.assign(FOES, {
+  gnoll: F('Gnoll Raider','beast','#a8803a',40,6,0,7,40,1), reaver: F('Sunken Reaver','man','#3a5a6a',46,18,4,8,46,1,'bash'),
+  shaman: F('Gnoll Shaman','man','#6a8a2a',34,0,26,8,48,7,'firebolt',{staff:1}), crab: F('Reef Crab','boar','#c0603a',70,40,0,8,50,1),
+  siren: F('Drowned Siren','wraith','#5ab0a0',44,0,34,9,56,7,'ice'), thornbeast: F('Thornback','brute','#4a6a2a',90,26,6,10,60,1,'whirl'),
+  dryad: F('Blighted Dryad','man','#3a7a3a',48,0,36,9,58,7,'venom',{staff:1}), gloomhound: F('Gloom Hound','beast','#2a2a3a',54,10,10,10,54,1),
+  revenant: F('Revenant Knight','skeleton','#9aa0b8',80,50,10,11,70,1,'bash'), voidmage: F('Void Adept','man','#3a1a5a',50,0,48,11,74,8,'meteor',{staff:1}),
+  shade: F('Husk Shade','wraith','#5a4a7a',60,0,50,12,76,7,'ice'), behemoth: F('Dune Behemoth','brute','#c0a060',130,60,12,13,90,1,'quake'),
+  tidemother: F('The Tidemother','spider','#3a8a8a',420,50,70,12,2200,1,'venom',{boss:1}), thorn: F('The Thorn Sovereign','brute','#5a8a3a',520,90,60,13,2800,1,'quake',{boss:1,crown:1}),
+  gloam: F('The Gloam Queen','wraith','#7a5ab0',480,40,150,13,3500,8,'meteor',{boss:1,crown:1,staff:1}), voidk: F('The Void Knight','skeleton','#a0a8d0',700,150,80,14,4500,1,'whirl',{boss:1,crown:1}),
+  hollowgod: F('The Hollow God','skeleton','#ffffff',1100,120,200,15,10000,8,'meteor',{boss:1,crown:1,staff:1})
+});
+const BOSSES = [['maren', 235, 170, 4], ['king', 155, 410, 7], ['mother', 390, 415, 8], ['tyrant', 400, 60, 10], ['lich', 580, 155, 13]];
+const PACKS2 = [['gnoll','gnoll','reaver','shaman'], ['dryad','thornbeast','gnoll','dryad'], ['crab','siren','siren','reaver'], ['gloomhound','shade','revenant','gloomhound'], ['revenant','shade','voidmage','gloomhound'], ['behemoth','voidmage','revenant','behemoth']];
+const PACKS = [['wolf','wolf','boar','bandit'], ['wolf','bandit','archer','hedge'], ['spider','ghoul','ghoul','priest'], ['frostwolf','frostwolf','troll','wraith'], ['skeleton','skelbow','priest','wraith'], ['imp','hound','cultist','golem']];
+BOSSES.forEach((b) => { b[1] = Math.round(b[1] * K); b[2] = Math.round(b[2] * K); b[4] = 0; });
+BOSSES.push(['tidemother', 540, 960, 17, 1], ['thorn', 480, 140, 20, 1], ['gloam', 860, 620, 23, 1], ['voidk', 1120, 200, 27, 1], ['hollowgod', 1260, 900, 30, 1]);
+const Q = (town, tpl, n, name) => ({ town, tpl, n, name });
+const QUESTS = {
+  a: Q(0,'wolf',6,'Wolves at the Gate'), b: Q(0,'bandit',5,'Road Thieves'), c: Q(0,'maren',1,'The Redtooth'),
+  d: Q(1,'spider',8,'Webs on the Water'), e: Q(1,'ghoul',8,'What Crawls Up'), f: Q(1,'mother',1,'The Bog Mother'),
+  g: Q(2,'skeleton',8,'Restless Bones'), h: Q(2,'archer',6,'Arrows in the Night'), i: Q(2,'king',1,'The Barrow King'),
+  j: Q(3,'frostwolf',8,'White Hunters'), k: Q(3,'troll',5,'Trollbane'), l: Q(3,'tyrant',1,'The Rime Tyrant'),
+  m: Q(4,'imp',10,'Sparks and Teeth'), n: Q(4,'golem',5,'Break the Slag'), o: Q(4,'lich',1,'The Ember Lich'),
+  p: Q(5,'boar',8,'Tusk and Hide'), q: Q(5,'hedge',5,'Hedge Magic'), r: Q(6,'skelbow',8,'Hollow Archers'), s: Q(6,'priest',5,'Silence the Priests'),
+  t: Q(7,'wraith',6,'Chilling Wails'), u: Q(7,'frostwolf',10,'The Long Hunt'), v: Q(8,'hound',8,'Hounds of Ash'), w: Q(8,'cultist',6,'The Ember Cult')
+};
+Object.assign(QUESTS, {
+  x0: Q(9,'gnoll',10,'Gnoll Raids'), x1: Q(9,'reaver',8,'Reaver Tide'), x2: Q(9,'shaman',8,'Hex and Hide'),
+  x3: Q(10,'crab',8,'Shell Game'), x4: Q(10,'siren',6,'Songs Underwater'), x5: Q(10,'tidemother',1,'The Tidemother'),
+  x6: Q(11,'gloomhound',10,'Gloom on the Road'), x7: Q(11,'shade',8,'Husks of Light'), x8: Q(11,'gloam',1,'The Gloam Queen'),
+  x9: Q(12,'dryad',8,'Blight Wardens'), x10: Q(12,'thornbeast',6,'Thornback Hunt'), x11: Q(12,'thorn',1,'The Thorn Sovereign'),
+  x12: Q(13,'revenant',8,'Knights Without Rest'), x13: Q(13,'voidmage',6,'Void Adepts'), x14: Q(13,'voidk',1,'The Void Knight'),
+  x15: Q(14,'behemoth',6,'Behemoth Season'), x16: Q(14,'revenant',10,'The Long Siege'), x17: Q(14,'hollowgod',1,'The Hollow God')
+});
+for (const q of Object.values(QUESTS)) { const boss = FOES[q.tpl].boss; q.xp = Math.round(FOES[q.tpl].xp * (boss ? .8 : q.n * .8)) + 40; q.gold = boss ? q.xp : Math.round(q.xp * .6); q.text = (boss ? 'Defeat ' : 'Slay ' + q.n + ' × ') + FOES[q.tpl].name; }
+
+const RARITY = [['Common','#d8d0bc',1,0],['Uncommon','#6cd05a',1.1,1],['Rare','#5a9bf5',1.22,2],['Epic','#bb6cf5',1.38,3],['Legendary','#ffac33',1.6,4]];
+const WTYPES = { sword: [1, ['Arming Sword','Longsword','Falchion','Sabre']], axe: [1.12, ['Hand Axe','Battleaxe','Cleaver']], mace: [1.1, ['Mace','Warhammer','Morningstar']], bow: [.95, ['Shortbow','Longbow','Recurve Bow']], staff: [1, ['Oak Staff','Gnarled Staff','Elder Staff']], wand: [.92, ['Wand','Sceptre','Thorn Wand']] };
+const ARMOR = { head: [.8, ['Iron Helm','Leather Cowl','Circlet']], chest: [1.5, ['Plate Cuirass','Leather Jerkin','Robe']], hands: [.6, ['Gauntlets','Leather Gloves','Silk Gloves']], legs: [1, ['Greaves','Leather Trousers','Cloth Leggings']], feet: [.6, ['Sabatons','Boots','Sandals']] };
+const WEIGHT = [[5, 1, '#9aa3ad'], [3, 3, '#7a5432'], [1, 5, '#4a4a8a']];
+const SLOTS = ['weapon', 'head', 'chest', 'hands', 'legs', 'feet'];
+const PREFIX_OF = { str: 'Mighty', fin: 'Nimble', int: 'Arcane', con: 'Stalwart', wit: 'Shrewd' };
+const TITLES = ['Ashmaker','Duskbringer','Emberfang','Hollowbane','Stormcaller','Thornheart','Wolfsbane','Ironvow','Cindersong'];
+const pick = (a) => a[rnd(0, a.length - 1)];
+function makeItem(lvl, r, slot, cls) {
+  slot = slot || pick(SLOTS);
+  const R = RARITY[r], it = { id: rid(7), slot, r, lvl, b: {} };
+  let base;
+  if (slot === 'weapon') { it.wt = pick(cls && cls.length ? cls : Object.keys(WTYPES)); base = pick(WTYPES[it.wt][1]); it.dmg = +(8 * (1 + .17 * (lvl - 1)) * WTYPES[it.wt][0] * R[2]).toFixed(1); }
+  else { it.w = rnd(0, 2); base = ARMOR[slot][1][it.w]; const m = ARMOR[slot][0] * (1 + .18 * (lvl - 1)) * R[2]; it.pa = Math.round(WEIGHT[it.w][0] * m); it.ma = Math.round(WEIGHT[it.w][1] * m); }
+  for (let i = 0; i < R[3]; i++) { const k = pick(Object.keys(PREFIX_OF)); it.b[k] = (it.b[k] || 0) + 1 + Math.floor(lvl / 5); }
+  const first = Object.keys(it.b)[0];
+  it.name = r === 4 ? pick(TITLES) + ' ' + base : (first ? PREFIX_OF[first] + ' ' : '') + base;
+  it.val = Math.round((8 + lvl * 6) * (1 + r * r));
+  return it;
+}
+const rollRarity = (bonus) => { const v = Math.random() + bonus; return v > 1.22 ? 4 : v > 1.05 ? 3 : v > .84 ? 2 : v > .52 ? 1 : 0; };
+
+// ---------- world generation (seeded, identical for host and guests) ----------
+const hash = (x, y, s) => { let v = (x * 374761393 + y * 668265263 + s * 982451653) | 0; v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
+function noise(x, y, s) {
+  const i = Math.floor(x), j = Math.floor(y), f = x - i, g2 = y - j, u = f * f * (3 - 2 * f), v = g2 * g2 * (3 - 2 * g2);
+  const a = hash(i, j, s), b = hash(i + 1, j, s), c = hash(i, j + 1, s), d = hash(i + 1, j + 1, s);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const levelAt = (x, y, r = curRealm) => (r ? Math.min(30, 14 + Math.floor(Math.hypot(x - TOWNS[9].x, y - TOWNS[9].y) / SC / 11)) : Math.max(1, Math.min(13, 1 + Math.floor((Math.hypot(x - TOWNS[0].x, y - TOWNS[0].y) / SC - 12) / 14))));
+function genRealm(r) {
+  const MAP = [], BIOME = [], SPAWNS = [], CHESTS = [];
+  const so = r * 100, nz = (x, y, s) => noise(x, y, s + so), hs = (x, y, s) => hash(x, y, s + so), PK = r ? PACKS2 : PACKS;
+  const TW = TOWNS.filter((t) => t.realm === r), BS = BOSSES.filter((q) => q[4] === r), T0 = TW[0];
+  const B2 = (x, y) => { const jx = x + (nz(x / 90, y / 90, 3) - .5) * 90, jy = y + (nz(x / 90, y / 90, 4) - .5) * 90; return jy < 250 ? 3 : jx > 950 && jy > 600 ? 5 : jx < 450 && jy > 780 ? 4 : jy > 650 && jx < 850 ? 2 : nz(x / 40, y / 40, 9) > .52 ? 1 : 0; };
+  for (let y = 0; y < H; y++) {
+    MAP[y] = new Uint8Array(W); BIOME[y] = new Uint8Array(W);
+    for (let x = 0; x < W; x++) {
+      const u = x / SC, v = y / SC, jx = u + (nz(u / 14, v / 14, 3) - .5) * 30, jy = v + (nz(u / 14, v / 14, 4) - .5) * 30;
+      let b = r ? B2(x, y) : jy < 54 ? 3 : jx > 178 ? 5 : jy > 146 && jx < 105 ? 4 : jy > 118 && jx > 90 ? 2 : nz(x / 40, y / 40, 9) > .52 ? 1 : 0;
+      BIOME[y][x] = b;
+      const edge = Math.min(x, y, W - 1 - x, H - 1 - y) + (nz(x / 8, y / 8, 5) - .5) * 9;
+      const lake = nz(x / 22, y / 22, 11) > (b === 2 ? .66 : .76);
+      const dense = [.04, .2, .13, .12, .09, .1][b] * (nz(x / 6, y / 6, 12) * 2);
+      MAP[y][x] = edge < 4 || lake ? 2 : hs(x, y, 1) < dense ? 3 : 0;
+    }
+  }
+  const set = (x, y, t) => { if (x > 0 && y > 0 && x < W - 1 && y < H - 1) MAP[y][x] = t; };
+  const clear = (cx, cy, r, t) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r + 1) set(cx + i, cy + j, t); };
+  const road = (a, b) => {
+    let x = a.x, y = a.y;
+    while (x !== b.x || y !== b.y) {
+      const wob = nz(x / 7, y / 7, 21);
+      if (x !== b.x && (y === b.y || (Math.abs(b.x - x) > Math.abs(b.y - y)) === (wob < .72))) x += Math.sign(b.x - x); else y += Math.sign(b.y - y);
+      for (const [i, j] of [[0,0],[1,0],[0,1],[1,1]]) set(x + i, y + j, MAP[y + j][x + i] === 2 || MAP[y + j][x + i] === 7 ? 7 : 1);
+    }
+  };
+  for (const [i, j] of ROADS[r]) road(TOWNS[i], TOWNS[j]);
+  for (const [, x, y] of BS) { road(TW.reduce((p, t) => (Math.hypot(t.x - x, t.y - y) < Math.hypot(p.x - x, p.y - y) ? t : p)), { x, y }); clear(x, y, 7, 6); for (let k = 0; k < 14; k++) { const a = k / 14 * 6.28; if (k % 2) set(Math.round(x + Math.cos(a) * 6), Math.round(y + Math.sin(a) * 6), 4); } CHESTS.push([x + 2, y - 3, 1]); }
+  for (const t of TW) {
+    clear(t.x, t.y, 9, 0); clear(t.x, t.y, 6, 5);
+    for (const [hx, hy] of [[-8,-7],[4,-8],[-9,3],[5,5],[-2,7]]) for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) set(t.x + hx + i, t.y + hy + j, 8);
+  }
+  for (let gy = 10; gy < H - 8; gy += 34) for (let gx = 10; gx < W - 8; gx += 34) {
+    const x = gx + Math.floor(hs(gx, gy, 31) * 8) - 4, y = gy + Math.floor(hs(gx, gy, 32) * 8) - 4;
+    if (MAP[y][x] === 2 || TW.some((t) => Math.hypot(t.x - x, t.y - y) < 17) || BS.some((b) => Math.hypot(b[1] - x, b[2] - y) < 12)) continue;
+    const L = levelAt(x, y, r), pack = PK[BIOME[y][x]], n = L < 3 ? 2 : hs(x, y, 33) < .6 ? 3 : 4;
+    clear(x, y, 2, 0);
+    for (let k = 0; k < n; k++) SPAWNS.push([L < 3 ? (k ? 'wolf' : pack[0]) : pack[Math.floor(hs(x, k, 34) * 4)], x + (k % 2 ? 1 : -1) * (k > 1 ? 2 : 1), y + (k > 1 ? 1 : 0), L]);
+    if (hs(x, y, 35) < .3) CHESTS.push([x, y - 2, 0]);
+  }
+  for (const [dx, dy] of [[13,-6],[14,-5],[-13,-7],[-14,-6],[12,9]]) SPAWNS.push([r ? 'gnoll' : 'wolf', T0.x + dx, T0.y + dy, r ? 14 : 1]);
+  for (const [tpl, x, y, L] of BS) { SPAWNS.push([tpl, x, y, L]); const p = PK[BIOME[y][x]]; SPAWNS.push([p[0], x - 2, y + 1, L], [p[2], x + 2, y + 1, L]); }
+  for (const [x, y] of SPAWNS.map((v) => [v[1], v[2]]).concat(CHESTS)) clear(x, y, 1, 0);
+  // make sure every camp and chest can be walked to
+  const open = (t) => t === 0 || t === 1 || t === 5 || t === 6 || t === 7;
+  const seen = new Uint8Array(W * H), q = [];
+  const visit = (x, y) => { if (x >= 0 && y >= 0 && x < W && y < H && !seen[y * W + x] && open(MAP[y][x])) { seen[y * W + x] = 1; q.push(x, y); } };
+  let head = 0;
+  const flood = () => { while (head < q.length) { const x = q[head++], y = q[head++]; visit(x + 1, y); visit(x - 1, y); visit(x, y + 1); visit(x, y - 1); } };
+  visit(T0.x, T0.y); flood();
+  for (const [x, y] of SPAWNS.map((v) => [v[1], v[2]]).concat(CHESTS)) if (!seen[y * W + x]) { road(T0.x ? TW.reduce((p, t) => (Math.hypot(t.x - x, t.y - y) < Math.hypot(p.x - x, p.y - y) ? t : p)) : T0, { x, y }); visit(x, y); flood(); }
+  return { MAP, BIOME, SPAWNS, CHESTS };
+}
+const REALMS = [];
+const getRealm = (r) => REALMS[r] || (REALMS[r] = genRealm(r));
+let wiReady = false;
+function useRealm(r) {
+  if (curRealm === r) return;
+  ({ MAP, BIOME, SPAWNS, CHESTS } = getRealm(r)); NPCS = NPCS_ALL.filter((n) => TOWNS[n.town].realm === r); curRealm = r;
+  if (wiReady) buildWorldImg();
+}
+useRealm(0);
+const walk = (x, y) => x >= 0 && y >= 0 && x < W && y < H && ![2, 3, 4, 8].includes(MAP[y][x]);
+const townAt = (a) => TOWNS.findIndex((t) => t.realm === curRealm && Math.hypot(t.x - a.x, t.y - a.y) <= 8);
+function sight(a, b) {
+  const n = cheb(a, b);
+  for (let i = 1; i < n; i++) { const t = MAP[Math.round(a.y + (b.y - a.y) * i / n)][Math.round(a.x + (b.x - a.x) * i / n)]; if (t === 3 || t === 4 || t === 8) return false; }
+  return true;
+}
+
+// ---------- host simulation ----------
+let S = null, isHost = false, myId = null, dirty = false;
+const heroes = () => Object.values(S.players);
+const everyone = () => heroes().filter((h) => h.on).concat(S.foes, S.minions || []);
+const byId = (id) => S.players[id] || S.foes.find((f) => f.id === id) || (S.minions || []).find((m) => m.id === id);
+const at = (x, y) => everyone().find((a) => a.hp > 0 && a.x === x && a.y === y);
+function log(t) { S.log.push(t); if (S.log.length > 8) S.log.shift(); dirty = true; }
+
+function path(a, to, near, limit) {
+  const k = (x, y) => y * W + x, from = new Map([[k(a.x, a.y), null]]), q = [[a.x, a.y]];
+  const busy = new Map(); if (S && S.combats.length) for (const o of everyone()) if (o.hp > 0) busy.set(k(o.x, o.y), o);
+  const fighting = a.id && combatOf(a.id);
+  for (let head = 0; head < q.length && head < (limit || 120000); head++) {
+    const [x, y] = q[head];
+    if (near ? cheb({ x, y }, to) <= near && sight({ x, y }, to) && !(x === to.x && y === to.y) : x === to.x && y === to.y) {
+      const out = []; let c = [x, y];
+      while (from.get(k(c[0], c[1]))) { out.unshift(c); c = from.get(k(c[0], c[1])); }
+      return out;
+    }
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (!walk(nx, ny) || from.has(k(nx, ny))) continue;
+      const o = fighting && busy.get(k(nx, ny));
+      if (o && o !== a && !!o.tpl !== !!a.tpl) continue;
+      from.set(k(nx, ny), [x, y]); q.push([nx, ny]);
+    }
+  }
+  return null;
+}
+const combatOf = (id) => S.combats.find((c) => c.order.includes(id));
+
+function newFoe([tpl, x, y, L], i) {
+  const d = FOES[tpl], el = !d.boss && hash(x, y, 77) < .18, k = (d.boss ? 1.4 * (1 + .18 * (L - 1)) : 1.3 * (1 + .3 * (L - 1))) * (el ? 1.6 : 1), a = (1 + .22 * (L - 1)) * (el ? 1.3 : 1);
+  const hp = Math.round(d.hp * k), pa = Math.round(d.pa * a), ma = Math.round(d.ma * a);
+  return { id: 'f' + i, tpl, lvl: L, name: (el ? 'Elite ' : '') + d.name, elite: el, x, y, hx: x, hy: y, hp, mhp: hp, pa, mpa: pa, ma, mma: ma, dmg: +(d.dmg * 1.2 * (el ? 1.2 : 1) * (1 + (d.boss ? .1 : .2) * (L - 1))).toFixed(1), ap: 0, cd: {}, st: {} };
+}
+function newWorld() {
+  const quests = {}; for (const k in QUESTS) quests[k] = { got: false, n: 0, done: false };
+  return { foes: SPAWNS.map(newFoe), players: {}, keys: {}, surf: {}, minions: [], chests: {}, dead: {}, combats: [], log: [], fx: [], seq: 0, t: 0, quests, v: 2, realm: 0 };
+}
+const has = (a, k) => !!(a.tal && a.tal.includes(k));
+const RACES = {
+  human: { name: 'Human', tip: 'No bonuses. Adaptable.' },
+  elf: { name: 'Elf', tip: '+2 Finesse, +1 Wits, +1 range on ranged skills, -10% max health.', att: { fin: 2, wit: 1 }, rng: 1, hp: .9 },
+  dragon: { name: 'Dragon', tip: '+2 Strength, +1 Constitution, -1 Finesse, +15% fire damage, +10% max health, cannot be set burning.', att: { str: 2, con: 1, fin: -1 }, fire: 1.15, hp: 1.1, immune: ['burning'] },
+  undead: { name: 'Undead (Skeleton)', tip: 'Immune to poison and bleeding, +2 Intelligence, draughts heal only 25%. Necromancers of this race are 10% stronger.', att: { int: 2 }, immune: ['poisoned', 'bleeding'], pot: .25 }
+};
+const raceOf = (a) => RACES[(a.cfg || {}).race] || RACES.human;
+const deadly = (a) => !!a.cfg && a.cfg.only === 'death' && a.cfg.race === 'undead';
+const sumAttr = (o) => Object.values(o).reduce((p, c) => p + c, 0);
+// Never trust a guest's class: rebuild it inside the allowed budget.
+function epOf(m) { const ep = {}; let left = 3; for (const e of ELEM) { if (!okSc({ only: onlyOf(m) }, e)) continue; const n = Math.min(5, left, Math.max(0, ((m.ep && m.ep[e]) | 0))); if (n) { ep[e] = n; left -= n; } } return ep; }
+function buildCfg(m) {
+  m = m || {}; const arr = (v) => (Array.isArray(v) ? v : []), hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d), attr = {};
+  for (const k in PREFIX_OF) attr[k] = Math.max(2, Math.min(14, ((m.attr && m.attr[k]) | 0) || 2));
+  for (const k of ['con', 'wit', 'fin', 'int', 'str']) while (sumAttr(attr) > 30 && attr[k] > 2) attr[k]--;
+  const weapons = [...new Set(arr(m.weapons).filter((w) => Object.hasOwn(WTYPES, w)))].slice(0, 3); if (!weapons.length) weapons.push('sword');
+  return {
+    title: String(m.title || '').trim().slice(0, 20) || 'Adventurer', main: Object.hasOwn(PREFIX_OF, m.main) ? m.main : 'str', weapons, armor: Math.max(0, Math.min(2, m.armor | 0)), attr,
+    skills: [...new Set(arr(m.skills).filter((id) => Object.hasOwn(SKILLS, id) && SKILLS[id].sc && SKILLS[id].lv <= 1 && okSc({ only: onlyOf(m) }, SKILLS[id].sc)))].slice(0, 4),
+    tal: [...new Set(arr(m.tal).filter((t) => Object.hasOwn(TALENTS, t)))].slice(0, 2), col: hex(m.col, '#a8432c'), hair: hex(m.hair, '#3a2414'), only: onlyOf(m), lib: m.only === 'rune', race: Object.hasOwn(RACES, m.race) ? m.race : 'human', ep: epOf(m)
+  };
+}
+function newHero(id, name, cfg) {
+  const h = { id, name, cls: 'hero', cfg, x: TOWNS[HOME[curRealm]].x + Object.keys(S.players).length, y: TOWNS[HOME[curRealm]].y + 1, lvl: 1, xp: 0, gold: 40, potions: 2, ap: 0, cd: {}, st: {}, on: true, path: [], attr: { ...cfg.attr }, known: [...cfg.skills], tal: [...cfg.tal], inv: [], books: [], eq: {}, way: [HOME[curRealm]], town: HOME[curRealm] };
+  h.ep = { ...(cfg.ep || {}) }; h.ept = 3 - sumAttr(cfg.ep || {}); h.pts = 30 - sumAttr(cfg.attr); h.sp = 4 - cfg.skills.length; h.tp = 2 - cfg.tal.length;
+  h.eq.weapon = makeItem(1, 0, 'weapon', cfg.weapons); const wt = cfg.armor;
+  for (const k of ['chest', 'legs']) { const it = makeItem(1, 0, k); it.w = wt; it.name = ARMOR[k][1][wt]; const m = ARMOR[k][0]; it.pa = Math.round(WEIGHT[wt][0] * m); it.ma = Math.round(WEIGHT[wt][1] * m); h.eq[k] = it; }
+  refit(h, true); return h;
+}
+function refit(h, full) {
+  const c = h.cfg, a = { ...h.attr }; let pa = 0, ma = 0;
+  for (const it of Object.values(h.eq)) { pa += it.pa || 0; ma += it.ma || 0; for (const k in it.b) a[k] += it.b[k]; }
+  const am = has(h, 'plated') ? 1.3 : 1;
+  for (const k in (raceOf(h).att || {})) a[k] += raceOf(h).att[k];
+  h.total = a;
+  h.mhp = Math.round((40 * (1 + .12 * (h.lvl - 1)) + a.con * 3) * (has(h, 'tough') ? 1.2 : 1) * (has(h, 'glass') ? .8 : 1) * (raceOf(h).hp || 1) * (deadly(h) ? 1.1 : 1));
+  h.mpa = Math.round((pa + a.con) * am); h.mma = Math.round((ma + a.int) * am);
+  h.dmg = +((h.eq.weapon ? h.eq.weapon.dmg : 4) * (1 + .04 * Math.max(0, a[c.main] - 6)) * (has(h, 'glass') ? 1.25 : 1)).toFixed(1);
+  h.crit = Math.min(75, 4 + a.wit + (has(h, 'lucky') ? 10 : 0));
+  if (full) { h.hp = h.mhp; h.pa = h.mpa; h.ma = h.mma; } else { h.hp = Math.min(h.hp, h.mhp); h.pa = Math.min(h.pa, h.mpa); h.ma = Math.min(h.ma, h.mma); }
+}
+const respecCost = (h) => (h.lvl <= 1 ? 0 : 30 * h.lvl);
+function respec(h) { for (const k in PREFIX_OF) h.attr[k] = 2; h.pts = 20 + 5 * (h.lvl - 1); if (!h.cfg.lib) h.known = []; h.sp = 4 + h.lvl - 1; h.ep = {}; h.ept = 3 + h.lvl - 1; h.tal = []; h.tp = 2 + Math.floor(h.lvl / 3); refit(h); }
+const xpNeed = (l) => Math.round(110 * l + 26 * l * l);
+function reward(h, xp, gold) {
+  if (has(h, 'sage')) xp = Math.round(xp * 1.25);
+  if (has(h, 'scav')) gold = Math.round(gold * 1.25);
+  h.xp += xp; h.gold += gold;
+  while (h.xp >= xpNeed(h.lvl)) { h.xp -= xpNeed(h.lvl); h.lvl++; h.pts += 5; h.sp++; h.ept = (h.ept | 0) + 1; if (h.lvl % 3 === 0) h.tp++; refit(h, true); log(h.name + ' reaches level ' + h.lvl + '!'); fx({ k: 'level', x: h.x, y: h.y }); }
+}
+function give(h, it) {
+  if (h.inv.length >= 24) { h.gold += it.val >> 2; return; }
+  h.inv.push(it); log(h.name + ' finds ' + it.name + ' (' + RARITY[it.r][0] + ').');
+}
+function fx(e) { e.n = ++S.seq; S.fx.push(e); if (S.fx.length > 30) S.fx.shift(); dirty = true; }
+
+function addStatus(a, id, turns) {
+  const s = STATUS[id];
+  if ((raceOf(a).immune || []).includes(id)) return;
+  if (s.arm && a[s.arm] > 0) return;
+  if (s.skip) { if (a.st.steady) return; a.st.steady = 3; }
+  if (id === 'wet') delete a.st.burning;
+  if (id === 'chilled' && a.st.wet) return addStatus(a, 'frozen', 1);
+  a.st[id] = turns;
+}
+function hurt(a, amt, type) {
+  amt = Math.round(amt * (a.st && a.st.stoneskin ? .7 : 1));
+  const pool = type === 'phys' || type === 'earth' ? 'pa' : 'ma', soak = Math.min(a[pool], amt);
+  fx({ k: 'num', x: a.x, y: a.y, v: amt, t: type });
+  a[pool] -= soak; a.hp = Math.max(0, a.hp - (amt - soak));
+  if (a.hp <= 0) die(a);
+  return amt;
+}
+function die(a) {
+  a.st = {}; a.path = [];
+  log(a.name + (a.tpl ? ' is slain.' : ' falls!'));
+  if (!a.tpl) return;
+  const d = FOES[a.tpl], party = heroes().filter((h) => h.on && cheb(h, a) <= 18);
+  S.dead[a.id] = S.t;
+  const gold = Math.round(rnd(d.gold[0], d.gold[1]) * a.lvl * (d.boss ? 15 : .45) * (a.elite ? 2 : 1)) + 1;
+  for (const h of party) {
+    reward(h, Math.round(d.xp * (a.elite ? 2 : 1) * (1 + .12 * (a.lvl - 1))), gold);
+    if (d.boss) { give(h, makeItem(a.lvl + 1, rnd(3, 4), 'weapon', h.cfg.weapons)); give(h, makeItem(a.lvl + 1, rnd(2, 4))); }
+    else if (Math.random() < (a.elite ? .3 : .14)) give(h, makeItem(a.lvl, rollRarity(0), null, h.cfg.weapons));
+    if (Math.random() < .07 + (has(h, 'scav') ? .06 : 0)) h.potions++;
+  }
+  for (const [k, q] of Object.entries(QUESTS)) { const s = S.quests[k]; if (q.tpl === a.tpl && !s.done && (s.got || d.boss)) s.n = Math.min(q.n, s.n + 1); }
+}
+
+function surfaceEffect(a) {
+  const s = S.surf[a.x + ',' + a.y]; if (!s) return;
+  if (s.t === 'fire') addStatus(a, 'burning', 2);
+  if (s.t === 'electric') addStatus(a, 'shocked', 1);
+  if (s.t === 'poison') addStatus(a, 'poisoned', 2);
+  if (s.t === 'oil') addStatus(a, 'slowed', 1);
+  if (s.t === 'water') addStatus(a, 'wet', 2);
+  if (s.t === 'mud') addStatus(a, 'slowed', 1);
+  if (s.t === 'rune') addStatus(a, 'slowed', 2);
+  if (s.t === 'blackfire') addStatus(a, 'withering', 2);
+}
+function paint(x, y, t, turns) {
+  if (!walk(x, y)) return;
+  const k = x + ',' + y, old = S.surf[k];
+  if (t === 'fire' && old && old.t === 'water') { delete S.surf[k]; return; }
+  S.surf[k] = { t, dur: turns, c: casting };
+}
+function ignite(x, y) {
+  const s = S.surf[x + ',' + y];
+  if (!s || (s.t !== 'oil' && s.t !== 'poison')) return;
+  S.surf[x + ',' + y] = { t: 'fire', dur: 3, c: casting };
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) ignite(x + i, y + j);
+  const a = at(x, y); if (a) addStatus(a, 'burning', 2);
+}
+function electrify(x, y) {
+  const s = S.surf[x + ',' + y];
+  if (!s || s.t !== 'water') return;
+  S.surf[x + ',' + y] = { t: 'electric', dur: 2, c: casting };
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) electrify(x + i, y + j);
+  const a = at(x, y); if (a) addStatus(a, 'shocked', 1);
+}
+
+let casting = 0;
+const rngOf = (a, s) => (s.rng > 1 ? s.rng + (has(a, 'eagle') ? 2 : 0) + (raceOf(a).rng || 0) : s.rng);
+const dmgMod = (a, t) => (has(a, 'pyrolord') && t === 'fire' ? 1.25 : 1) * (has(a, 'elemental') && t !== 'phys' ? 1.15 : 1) * (has(a, 'brute') && t === 'phys' ? 1.2 : 1) * (t === 'fire' ? raceOf(a).fire || 1 : 1) * (deadly(a) ? 1.1 : 1);
+function canCast(a, id, t) {
+  const s = SKILLS[id];
+  if (a.ap < s.ap) return 'Not enough action points.';
+  if (a.cd[id]) return 'Still cooling down.';
+  if (s.tgt === 'self') return null;
+  if (cheb(a, t) > rngOf(a, s)) return 'Out of range.';
+  if (!walk(t.x, t.y) || !sight(a, t)) return 'No line of sight.';
+  const o = at(t.x, t.y);
+  if (s.summon) { if (o) return 'That tile is occupied.'; if ((S.minions || []).filter((m) => m.owner === a.id && m.hp > 0).length >= 4) return 'You cannot control more than 4 corpses.'; }
+  if (s.tgt === 'enemy' && (!o || !!o.tpl === !!a.tpl)) return 'Pick an enemy.';
+  if (s.tgt === 'ally' && (!o || !!o.tpl !== !!a.tpl)) return 'Pick an ally.';
+  return null;
+}
+function cast(a, id, t) {
+  const s = SKILLS[id], c = s.tgt === 'self' ? a : t, r = s.r || 0;
+  a.ap -= s.ap; if (s.cd) a.cd[id] = s.cd + 1;
+  casting = (combatOf(a.id) || {}).id;
+  log(a.name + ' uses ' + s.name + '.');
+  fx({ k: 'cast', s: id, x: a.x, y: a.y, tx: c.x, ty: c.y, r, by: a.id });
+  if (s.summon) return summon(a, c, s.summon, s.form);
+  if (s.armour) { a.pa = Math.min(a.mpa, a.pa + Math.round(a.mpa * s.armour)); a.ma = Math.min(a.mma, a.ma + Math.round(a.mma * s.armour)); }
+  if (s.tgt === 'self' && !s.dmg) { addStatus(a, s.st[0], s.st[1]); return; }
+  if (s.heal) { const o = at(c.x, c.y); o.hp = Math.min(o.mhp, o.hp + Math.round(o.mhp * s.heal)); delete o.st.burning; delete o.st.bleeding; return; }
+  const hit = everyone().filter((o) => o.hp > 0 && o !== a && cheb(o, c) <= r);
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (s.surf) paint(c.x + i, c.y + j, s.surf[0], s.surf[1]);
+  for (const o of hit) {
+    if (!!o.tpl === !!a.tpl && !s.surf) continue;
+    if (s.dmg) { const dd = hurt(o, a.dmg * s.dmg[1] * (a.st.rally ? 1.25 : 1) * (s.dmg[0] === 'air' && o.st.wet ? 1.3 : 1) * (Math.random() * 100 < (a.crit || 5) ? 1.6 : 1) * dmgMod(a, s.dmg[0]) * (1 + .1 * ((a.ep || {})[s.sc] | 0)), s.dmg[0]); const lk = (has(a, 'leech') ? .15 : 0) + (s.drain || 0); if (lk && a.hp > 0) a.hp = Math.min(a.mhp, a.hp + Math.round(dd * lk)); }
+    if (s.st && o.hp > 0) addStatus(o, s.st[0], s.st[1]);
+  }
+  if (s.dmg && s.dmg[0] === 'fire') for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) ignite(c.x + i, c.y + j);
+  if (s.dmg && s.dmg[0] === 'air') electrify(c.x, c.y);
+}
+
+const reach = (a) => (a.st.sprint ? 6 : a.st.slowed || a.st.chilled ? 2 : 3);
+function moveInCombat(a, p) {
+  const max = a.ap * reach(a);
+  p = p.slice(0, max);
+  while (p.length && at(p[p.length - 1][0], p[p.length - 1][1])) p.pop();
+  if (!p.length) return;
+  a.ap -= Math.ceil(p.length / reach(a));
+  for (const [x, y] of p) { a.x = x; a.y = y; surfaceEffect(a); if (STATUS_SKIPS.some((k) => a.st[k])) { a.ap = 0; break; } }
+  dirty = true;
+}
+const STATUS_SKIPS = ['stunned', 'frozen', 'shocked'];
+
+function joinFight(c, a) {
+  if (combatOf(a.id)) return;
+  a.ap = 0; a.path = []; c.order.push(a.id); dirty = true;
+}
+function startCombat(foe) {
+  const foes = S.foes.filter((f) => f.hp > 0 && cheb(f, foe) <= 5 && !combatOf(f.id));
+  const party = heroes().filter((h) => h.on && h.hp > 0 && cheb(h, foe) <= 10 && !combatOf(h.id));
+  const init = (a) => (a.tpl ? 6 : 4 + a.total.fin * .3 + a.total.wit * .2) + Math.random() * 4;
+  const c = { id: ++S.seq, order: party.concat(foes).map((a) => [a.id, init(a)]).sort((p, q) => q[1] - p[1]).map((p) => p[0]), i: -1, wait: 0 };
+  S.combats.push(c);
+  for (const a of party.concat(foes)) { a.path = []; a.ap = 0; }
+  log('Battle begins!');
+  nextTurn(c);
+}
+function endCombat(c, won) {
+  S.combats = S.combats.filter((x) => x !== c);
+  S.minions = (S.minions || []).filter((m) => !c.order.includes(m.id));
+  for (const id of c.order) {
+    const a = byId(id); if (!a) continue;
+    a.st = {}; a.cd = {}; a.ap = 0;
+    if (a.tpl) { if (!won && a.hp > 0) { a.hp = a.mhp; a.pa = a.mpa; a.ma = a.mma; a.x = a.hx; a.y = a.hy; } }
+    else {
+      if (won) a.hp = a.hp > 0 ? a.hp : Math.round(a.mhp * .3);
+      else { const t0 = TOWNS[a.town], t = t0.realm === curRealm ? t0 : TOWNS[HOME[curRealm]]; a.x = t.x; a.y = t.y; a.hp = a.mhp; a.gold = Math.floor(a.gold * .75); }
+      a.pa = a.mpa; a.ma = a.mma;
+    }
+  }
+  for (const k in S.surf) if (S.surf[k].c === c.id) delete S.surf[k];
+  log(won ? 'Victory.' : 'Defeat. You wake in the last town.');
+  save();
+}
+function checkEnd(c) {
+  if (!S.combats.includes(c)) return true;
+  const list = c.order.map(byId).filter((a) => a && a.hp > 0 && (a.tpl || a.on));
+  if (!list.some((a) => a.tpl)) { endCombat(c, true); return true; }
+  if (!list.some((a) => !a.tpl && !a.minion)) { endCombat(c, false); return true; }
+  return false;
+}
+function nextTurn(c) {
+  for (let guard = 0; guard < 80; guard++) {
+    if (checkEnd(c)) return;
+    c.i = (c.i + 1) % c.order.length;
+    if (c.i === 0) for (const k in S.surf) if (S.surf[k].c === c.id && --S.surf[k].dur <= 0) delete S.surf[k];
+    const a = byId(c.order[c.i]);
+    if (!a || a.hp <= 0 || (!a.tpl && !a.on)) continue;
+    if (a.minion && --a.life < 0) { a.hp = 0; log(a.name + ' crumbles to dust.'); continue; }
+    casting = c.id;
+    surfaceEffect(a);
+    const skip = STATUS_SKIPS.find((k) => a.st[k]);
+    for (const k of Object.keys(a.st)) {
+      if (STATUS[k].dot) hurt(a, Math.max(3, a.mhp * STATUS[k].dot * (a.tpl && FOES[a.tpl].boss ? .1 : .3)), k === 'bleeding' ? 'phys' : 'magic');
+      if (a.st[k] !== undefined && --a.st[k] <= 0) delete a.st[k];
+    }
+    for (const k in a.cd) if (--a.cd[k] <= 0) delete a.cd[k];
+    if (a.hp <= 0) continue;
+    if (skip) { log(a.name + ' is ' + STATUS[skip].n.toLowerCase() + ' and loses the turn.'); continue; }
+    const sw = has(a, 'swift') ? 1 : 0; a.ap = Math.min(6 + sw, a.ap + 4 + sw); c.wait = 7; dirty = true;
+    return;
+  }
+}
+function foeAct(c, f) {
+  const d = FOES[f.tpl];
+  const t = c.order.map(byId).filter((a) => a && !a.tpl && a.on && a.hp > 0).sort((a, b) => cheb(f, a) - cheb(f, b))[0];
+  if (!t) return nextTurn(c);
+  const basic = d.rng > 1 ? 'shot' : 'attack';
+  for (const id of [d.sp, basic]) {
+    if (!id) continue;
+    const s = SKILLS[id];
+    if (s.tgt === 'self' && cheb(f, t) > (s.r || 1)) continue;
+    if (!canCast(f, id, t)) { cast(f, id, t); if (!checkEnd(c) && f.hp <= 0) nextTurn(c); return; }
+  }
+  const before = f.ap, p = path(f, t, d.rng > 1 ? d.rng - 1 : 1, 2500);
+  if (p && p.length && f.ap > 0) moveInCombat(f, p.slice(0, reach(f) * Math.max(1, f.ap - 2)));
+  if (f.ap === before || f.hp <= 0) nextTurn(c);
+}
+
+function minionAct(c, m) {
+  const t = c.order.map(byId).filter((a) => a && a.tpl && a.hp > 0).sort((a, b) => cheb(m, a) - cheb(m, b))[0];
+  if (!t) return nextTurn(c);
+  if (!canCast(m, 'attack', t)) { cast(m, 'attack', t); if (!checkEnd(c) && m.hp <= 0) nextTurn(c); return; }
+  const before = m.ap, p = path(m, t, 1, 2500);
+  if (p && p.length && m.ap > 0) moveInCombat(m, p.slice(0, reach(m) * m.ap));
+  if (m.ap === before || m.hp <= 0) nextTurn(c);
+}
+const FORM = { golem: { name: 'Rune Golem', look: 'brute', col: '#5ad0ff', hp: 2.4, pa: 3, dmg: .9, life: 4 }, blade: { name: 'Rune Blade', look: 'wraith', col: '#9ae8ff', hp: .5, pa: 0, dmg: 1.3, life: 3 } };
+function summon(a, c, n, f) {
+  S.minions = S.minions || [];
+  const k = deadly(a) ? 1.1 : 1, cb = combatOf(a.id), spots = [], F0 = FORM[f] || {};
+  n = Math.min(n, 4 - S.minions.filter((m) => m.owner === a.id && m.hp > 0).length);
+  for (let d = 0; d <= 2; d++) for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) {
+    const x = c.x + i, y = c.y + j;
+    if (Math.max(Math.abs(i), Math.abs(j)) === d && spots.length < n && walk(x, y) && !at(x, y) && sight(c, { x, y }) && !spots.some((p) => p[0] === x && p[1] === y)) spots.push([x, y]);
+  }
+  for (const [x, y] of spots) {
+    const hp = Math.round((14 + 5 * a.lvl + (a.total.int || 0) * 1.5) * k * (F0.hp || 1)), pa = Math.round((4 + a.lvl) * (F0.pa === undefined ? 1 : F0.pa));
+    const m = { id: 'm' + ++S.seq, name: F0.name || 'Risen Corpse', look: F0.look, col: F0.col, minion: true, owner: a.id, life: F0.life || 3, x, y, lvl: a.lvl, hp, mhp: hp, pa, mpa: pa, ma: 0, mma: 0, dmg: +(a.dmg * .6 * k * (F0.dmg || 1)).toFixed(1), crit: 5, ap: 0, cd: {}, st: {}, on: true, path: [] };
+    S.minions.push(m); if (cb) cb.order.splice(cb.order.indexOf(a.id) + 1, 0, m.id);
+  }
+  log(a.name + (f ? ' lets the runes take form.' : ' raises the dead.')); dirty = true;
+}
+function switchRealm(r) {
+  S.stash = S.stash || {};
+  S.stash[curRealm] = { foes: S.foes, chests: S.chests, dead: S.dead, surf: S.surf };
+  const o = S.stash[r] || { foes: getRealm(r).SPAWNS.map(newFoe), chests: {}, dead: {}, surf: {} };
+  delete S.stash[r]; Object.assign(S, o); S.realm = r; useRealm(r);
+  const t = TOWNS[HOME[r]];
+  for (const p of Object.values(S.players)) { p.x = t.x + ((Math.random() * 5) | 0); p.y = t.y + 1 + ((Math.random() * 3) | 0); p.path = []; p.town = HOME[r]; if (!p.way.includes(HOME[r])) p.way.push(HOME[r]); }
+  log('The party steps through the gate into ' + (r ? 'the Hollow Dominion' : 'the Ashlands') + '.'); dirty = true;
+}
+function handle(id, m) {
+  const h = S.players[id]; if (!h || !m) return;
+  const c = combatOf(id), mine = c && c.order[c.i] === id;
+  const x = m.x | 0, y = m.y | 0;
+  if (m.a === 'move' && walk(x, y) && h.hp > 0) {
+    if (!c) h.path = path(h, { x, y }) || [];
+    else if (mine) { const p = path(h, { x, y }, 0, 2500); if (p) { casting = c.id; moveInCombat(h, p); } if (h.hp <= 0 && !checkEnd(c)) nextTurn(c); }
+  } else if (m.a === 'cast' && mine && h.known.includes(m.s)) {
+    if (!canCast(h, m.s, { x, y })) { cast(h, m.s, { x, y }); if (!checkEnd(c) && h.hp <= 0) nextTurn(c); }
+  } else if (m.a === 'end' && mine) nextTurn(c);
+  else if (m.a === 'potion' && h.potions > 0 && h.hp > 0 && h.hp < h.mhp && (!c || (mine && h.ap >= 1))) {
+    if (c) h.ap--;
+    h.potions--; h.hp = Math.min(h.mhp, h.hp + Math.round(h.mhp * (raceOf(h).pot || .5))); log(h.name + ' drinks a draught.');
+  } else if (c) return;
+  else if (m.a === 'quest' && Object.hasOwn(QUESTS, m.q) && NPCS.some((n) => n.role === 'quest' && n.town === QUESTS[m.q].town && cheb(h, n) <= 2)) {
+    const q = QUESTS[m.q], s = S.quests[m.q];
+    if (!s.got) { s.got = true; log('Quest taken: ' + q.name); }
+    else if (!s.done && s.n >= q.n) { s.done = true; log('Quest complete: ' + q.name); for (const p of heroes().filter((p) => p.on)) { reward(p, q.xp, q.gold); give(p, makeItem(p.lvl, rnd(1, 3), null, p.cfg.weapons)); } }
+  } else if (m.a === 'buy' && NPCS.some((n) => n.role === 'shop' && cheb(h, n) <= 2)) {
+    const price = shopPrice(h, m.what);
+    if (price && h.gold >= price && (m.what === 'potion' || h.inv.length < 24)) { h.gold -= price; if (m.what === 'potion') h.potions++; else give(h, makeItem(h.lvl, rollRarity(.3), m.what, h.cfg.weapons)); }
+  } else if (m.a === 'equip') {
+    const i = h.inv.findIndex((it) => it.id === m.item), it = h.inv[i];
+    if (it && (it.slot !== 'weapon' || h.cfg.weapons.includes(it.wt))) { h.inv.splice(i, 1); if (h.eq[it.slot]) h.inv.push(h.eq[it.slot]); h.eq[it.slot] = it; refit(h); }
+  } else if (m.a === 'sell') {
+    const i = h.inv.findIndex((it) => it.id === m.item);
+    if (i >= 0) h.gold += Math.max(1, h.inv.splice(i, 1)[0].val >> 2);
+  } else if (m.a === 'point' && h.pts > 0 && Object.hasOwn(PREFIX_OF, m.k)) { h.pts--; h.attr[m.k]++; refit(h); }
+  else if (m.a === 'learn' && Object.hasOwn(SKILLS, m.s) && SKILLS[m.s].sc && h.sp > 0 && h.lvl >= SKILLS[m.s].lv && ((h.ep || {})[SKILLS[m.s].sc] | 0) >= need(SKILLS[m.s]) && okSc(h.cfg, SKILLS[m.s].sc) && !h.cfg.lib && !h.known.includes(m.s)) { h.sp--; h.known.push(m.s); }
+  else if (m.a === 'elem' && ELEM.includes(m.k) && h.ept > 0 && okSc(h.cfg, m.k) && ((h.ep || {})[m.k] | 0) < 5) { h.ep = h.ep || {}; h.ept--; h.ep[m.k] = (h.ep[m.k] | 0) + 1; }
+  else if (m.a === 'talent' && Object.hasOwn(TALENTS, m.t) && h.tp > 0 && !h.tal.includes(m.t)) { h.tp--; h.tal.push(m.t); refit(h); }
+  else if (m.a === 'respec' && townAt(h) >= 0 && h.gold >= respecCost(h)) { h.gold -= respecCost(h); respec(h); }
+  else if (m.a === 'read' && h.cfg.lib && !h.quiz && !combatOf(h.id) && SKILLS[m.s] && SKILLS[m.s].sc && okSc(h.cfg, SKILLS[m.s].sc) && !h.known.includes(m.s) && h.lvl >= SKILLS[m.s].lv - 3) {
+    const lib = NPCS.find((n) => n.role === 'lib' && cheb(h, n) <= 3), own = (h.books || []).includes(m.s), lv = SKILLS[m.s].lv;
+    if (own || (lib && lv <= libMax(lib.town))) { const n = 2 + Math.floor(lv / 3), qs = []; for (let i = 0; i < n; i++) qs.push(mathQ(lv)); QUIZ[h.id] = { s: m.s, qs, i: 0, own }; h.quiz = { s: m.s, i: 0, n, q: qs[0][0] }; }
+  }
+  else if (m.a === 'ans' && h.quiz && QUIZ[h.id]) {
+    const z = QUIZ[h.id];
+    if (String(m.v).trim() !== '' && Math.round(+m.v) === z.qs[z.i][1]) { z.i++; if (z.i >= z.qs.length) learnBook(h, z); else h.quiz = { s: z.s, i: z.i, n: z.qs.length, q: z.qs[z.i][0] }; }
+    else { log(h.name + ' fumbles the test on ' + SKILLS[z.s].name + '. Try again.'); h.quiz = null; delete QUIZ[h.id]; }
+  }
+  else if (m.a === 'quitread' && h.quiz) { h.quiz = null; delete QUIZ[h.id]; }
+  else if (m.a === 'realm' && (m.r === 0 || m.r === 1) && m.r !== curRealm && !S.combats.length && NPCS.some((n) => n.role === 'portal' && cheb(h, n) <= 3) && (m.r === 0 || h.lvl >= 12)) switchRealm(m.r);
+  else if (m.a === 'travel' && h.way.includes(m.to | 0) && TOWNS[m.to | 0] && TOWNS[m.to | 0].realm === curRealm && townAt(h) >= 0) { const t = TOWNS[m.to | 0]; h.x = t.x; h.y = t.y + 1; h.path = []; h.town = m.to | 0; }
+  dirty = true;
+}
+const shopPrice = (h, w) => (w === 'potion' ? 20 + h.lvl * 4 : SLOTS.includes(w) ? (30 + h.lvl * 28) * (w === 'weapon' ? 2 : 1) : 0);
+
+function tick() {
+  S.t++;
+  for (const h of heroes()) {
+    if (!h.on || !h.path.length || combatOf(h.id)) continue;
+    const [x, y] = h.path.shift(); h.x = x; h.y = y; dirty = true;
+    const t = townAt(h);
+    if (t >= 0) {
+      h.town = t;
+      if (!h.way.includes(t)) { h.way.push(t); log(h.name + ' discovers ' + TOWNS[t].name + '.'); }
+      h.hp = h.mhp; h.pa = h.mpa; h.ma = h.mma;
+    }
+    CHESTS.forEach(([cx, cy, big], i) => {
+      if (S.chests[i] || cheb(h, { x: cx, y: cy }) > 1) return;
+      S.chests[i] = 1; const L = levelAt(cx, cy);
+      h.gold += L * rnd(12, 30); h.potions++; give(h, makeItem(L, rollRarity(big ? .5 : .25), null, h.cfg.weapons)); log(h.name + ' opens a chest.');
+      if (h.cfg.lib && (big || Math.random() < .5)) { const hi = Math.min(9, 3 + Math.ceil(L / 3)), lo = big ? hi - 1 : Math.max(3, hi - 3), pool = BOOKABLE().filter((id) => SKILLS[id].lv >= lo && SKILLS[id].lv <= hi && okSc(h.cfg, SKILLS[id].sc) && !h.known.includes(id) && !(h.books || []).includes(id)); if (pool.length) { const id = pick(pool); (h.books = h.books || []).push(id); log(h.name + ' finds a tome: ' + SKILLS[id].name + '!'); } }
+    });
+  }
+  const live = heroes().filter((h) => h.on && h.hp > 0);
+  for (const h of live) {
+    const c = combatOf(h.id);
+    if (c) continue;
+    const near = S.foes.find((f) => f.hp > 0 && cheb(f, h) <= 5 && townAt(h) < 0 && sight(f, h));
+    if (near) { const fight = combatOf(near.id); if (fight) joinFight(fight, h); else startCombat(near); }
+  }
+  for (const c of [...S.combats]) {
+    if (checkEnd(c)) continue;
+    const a = byId(c.order[c.i]);
+    if (!a || a.hp <= 0 || (!a.tpl && !a.on)) nextTurn(c);
+    else if ((a.tpl || a.minion) && --c.wait <= 0) { c.wait = 6; (a.tpl ? foeAct : minionAct)(c, a); dirty = true; }
+  }
+  if (S.t % 8 === 0) for (const f of S.foes) {
+    if (f.hp <= 0) {
+      if (!FOES[f.tpl].boss && S.t - (S.dead[f.id] || 0) > 5000 && !live.some((h) => cheb(h, { x: f.hx, y: f.hy }) < 20)) { Object.assign(f, { hp: f.mhp, pa: f.mpa, ma: f.mma, x: f.hx, y: f.hy, st: {} }); delete S.dead[f.id]; }
+    } else if (!FOES[f.tpl].boss && Math.random() < .12 && !combatOf(f.id) && live.some((h) => cheb(h, f) < 20)) {
+      const x = f.x + rnd(-1, 1), y = f.y + rnd(-1, 1);
+      if (walk(x, y) && cheb({ x, y }, { x: f.hx, y: f.hy }) <= 2 && !at(x, y)) { f.x = x; f.y = y; dirty = true; }
+    }
+  }
+  if (dirty) { dirty = false; publish(); }
+}
+
+// ---------- saves ----------
+let slot = 1;
+const slimF = (fs) => fs.filter((f) => f.hp < f.mhp || f.x !== f.hx || f.y !== f.hy || f.pa < f.mpa || f.ma < f.mma);
+function slimS() { const st = {}; for (const r in (S.stash || {})) st[r] = { ...S.stash[r], foes: slimF(S.stash[r].foes) }; return { ...S, foes: slimF(S.foes), stash: st, sl: 1 }; }
+function save() { if (isHost && S) Store.set('world' + slot, slimS()); }
+function loadWorld() {
+  const w = Store.get('world' + slot, null) || newWorld();
+  S = w; w.realm = w.realm | 0; useRealm(w.realm);
+  if (w.sl) { const rb = (fs, sp) => { const f = sp.map(newFoe); for (const o of fs) f[+o.id.slice(1)] = o; return f; }; w.foes = rb(w.foes, SPAWNS); for (const r in (w.stash || {})) w.stash[r].foes = rb(w.stash[r].foes, getRealm(+r).SPAWNS); w.sl = 0; }
+  if (!w.v) { // old, smaller map: keep the heroes, rebuild the world around them
+    w.v = 2; w.foes = SPAWNS.map(newFoe); w.dead = {}; w.chests = {}; w.surf = {}; w.combats = [];
+    for (const p of Object.values(w.players)) { p.x = Math.round(p.x * K); p.y = Math.round(p.y * K); p.path = []; }
+  }
+  for (const k in QUESTS) if (!w.quests[k]) w.quests[k] = { got: false, n: 0, done: false };
+  for (const c of [...w.combats]) endCombat(c, false); w.fx = [];
+  for (const h of Object.values(w.players)) { h.on = false; h.path = []; h.quiz = null; if (!h.books) h.books = [];
+    h.known = h.known.filter((id) => SKILLS[id]); h.books = h.books.filter((id) => SKILLS[id]);
+    if (h.cfg.lib && h.cfg.only !== 'rune') { h.cfg.only = 'rune'; h.known = h.known.filter((id) => SKILLS[id].sc === 'rune'); if (!h.known.includes('runebolt')) h.known.push('runebolt'); }
+     if (!h.ep) { h.ep = {}; h.ept = 3 + (h.lvl | 0) - 1; } }
+  return w;
+}
+
+// ---------- networking (host's browser is the server) ----------
+const PREFIX = 'cinderhollow-v3-';
+let peer = null, conns = new Map(), hostConn = null, loop = null, roomCode = '';
+const snapshot = (hid) => { const { keys, foes, dead, stash, ...rest } = S, h = S.players[hid], c = combatOf(hid); return JSON.parse(JSON.stringify({ ...rest, foes: foes.filter((f) => cheb(f, h) <= 24 || (c && c.order.includes(f.id))) })); };
+function publish() {
+  for (const [c, hid] of conns) if (c.open) c.send({ k: 'state', s: snapshot(hid) });
+  render();
+}
+function send(m) { if (isHost) handle(myId, m); else if (hostConn && hostConn.open) hostConn.send(m); }
+
+function startHosting() {
+  if (typeof Peer === 'undefined') return toast('Hosting needs an internet connection. Reload once you are online.');
+  roomCode = rid(6); $('#host').disabled = true; $('#room').textContent = 'Opening...';
+  peer = new Peer(PREFIX + roomCode);
+  peer.on('open', () => { $('#room').textContent = 'Room code: ' + roomCode; $('#host').textContent = 'Stop hosting'; $('#host').disabled = false; });
+  peer.on('error', (e) => { toast('Hosting failed: ' + e.type); stopHosting(); });
+  peer.on('connection', (conn) => {
+    let hid = null;
+    conn.on('data', (m) => {
+      if (!m || !conns.has(conn) && m.k !== 'hello') return;
+      if (m.k !== 'hello') return handle(hid, m);
+      if (hid) return;
+      const name = String(m.name || '').trim().slice(0, 14) || 'Stranger';
+      const cfg = buildCfg(m.cfg);
+      if (heroes().filter((h) => h.on).length >= 4) { conn.send({ k: 'no', why: 'That world is full (4 heroes).' }); return; }
+      const key = 'g|' + String(m.key).slice(0, 20) + '|' + name;
+      hid = S.keys[key];
+      if (!hid || S.players[hid].on) { hid = 'h' + rid(8); S.players[hid] = newHero(hid, name, cfg); S.keys[key] = hid; }
+      S.players[hid].on = true;
+      conns.set(conn, hid);
+      log(name + ' joins the world.');
+      conn.send({ k: 'welcome', id: hid, s: snapshot(hid) });
+    });
+    conn.on('close', () => drop(conn));
+  });
+}
+function drop(conn) {
+  const hid = conns.get(conn); if (!hid) return;
+  conns.delete(conn);
+  const h = S.players[hid]; h.on = false; h.path = []; log(h.name + ' leaves.'); save();
+}
+function stopHosting() {
+  for (const c of [...conns.keys()]) { drop(c); c.close(); }
+  if (peer) peer.destroy(); peer = null; roomCode = '';
+  $('#room').textContent = ''; $('#host').textContent = 'Host this world'; $('#host').disabled = false;
+}
+
+function joinWorld() {
+  const code = $('#code').value.trim().toUpperCase();
+  if (typeof Peer === 'undefined') return err('Joining needs an internet connection.');
+  if (code.length !== 6) return err('Room codes are 6 characters.');
+  err('Connecting...');
+  let key = Store.get('me', null); if (!key) { key = rid(16); Store.set('me', key); }
+  peer = new Peer();
+  const timer = setTimeout(() => { if (!myId) { quit(); err('Could not connect. Check the code. Some networks block this.'); } }, 12000);
+  peer.on('error', (e) => { clearTimeout(timer); quit(); err(e.type === 'peer-unavailable' ? 'No world with that code.' : 'Connection failed: ' + e.type); });
+  peer.on('open', () => {
+    hostConn = peer.connect(PREFIX + code, { reliable: true });
+    hostConn.on('open', () => hostConn.send({ k: 'hello', key, name: $('#name').value, cfg: collectCfg() }));
+    hostConn.on('data', (m) => {
+      if (m.k === 'no') { clearTimeout(timer); quit(); return err(m.why); }
+      S = m.s; if ((S.realm | 0) !== curRealm) useRealm(S.realm | 0);
+      if (m.k === 'welcome') { clearTimeout(timer); myId = m.id; isHost = false; enter(); }
+      if (myId) render();
+    });
+    hostConn.on('close', () => { quit(); err('The host closed the world.'); });
+  });
+}
+
+// ---------- interface ----------
+let sel = null, hover = null, talking = null, bag = false, lastFx = 0, seenMap = {}, sound = true;
+const anim = new Map(), effects = [], held = new Set();
+const me = () => S && S.players[myId];
+function err(t) { $('#err').textContent = t; }
+function toast(t) { const d = document.createElement('div'); d.textContent = t; d.style.color = '#ffb04a'; $('#log').appendChild(d); setTimeout(() => d.remove(), 3500); }
+function enter() {
+  err(''); sel = null; talking = null; bag = false; anim.clear(); effects.length = 0; lastFx = S.seq; held.clear();
+  seenMap = Store.get('seen_' + (isHost ? slot : 'guest'), {});
+  $('#title').classList.add('hidden'); $('#hud').classList.remove('hidden');
+  $('#host').classList.toggle('hidden', !isHost); $('#room').textContent = '';
+  render();
+}
+function playMine() {
+  slot = +$('#slot').value; isHost = true;
+  S = loadWorld(); myId = 'host';
+  if (!S.players.host) S.players.host = newHero('host', $('#name').value.trim() || 'Wanderer', buildCfg(collectCfg()));
+  S.players.host.on = true;
+  clearInterval(loop); loop = setInterval(tick, 120);
+  enter(); save();
+}
+function quit() {
+  save(); clearInterval(loop);
+  const c = hostConn; hostConn = null;
+  if (isHost) stopHosting(); else { if (c) { c.removeAllListeners && c.removeAllListeners('close'); } if (peer) peer.destroy(); peer = null; }
+  S = null; myId = null; isHost = false;
+  $('#title').classList.remove('hidden'); $('#hud').classList.add('hidden'); slots();
+}
+function slots() {
+  const cur = $('#slot').value || '1';
+  $('#slot').innerHTML = [1, 2, 3].map((i) => {
+    const w = Store.get('world' + i, null), h = w && w.players.host;
+    return '<option value="' + i + '">World ' + i + ': ' + (h ? esc(h.name) + ', level ' + (h.lvl | 0) + ' ' + esc(h.cfg ? h.cfg.title : '') : 'new') + '</option>';
+  }).join('');
+  $('#slot').value = cur;
+}
+
+const cache = {};
+function html(sel2, v) { if (cache[sel2] !== v) { cache[sel2] = v; $(sel2).innerHTML = v; } }
+const meter = (v, m, col) => '<div class="meter"><i style="width:' + Math.max(0, Math.min(100, 100 * v / (m || 1))) + '%;background:' + col + '"></i></div>';
+const btn = (act, label, off, cls, tip) => '<button data-act="' + act + '"' + (off ? ' disabled' : '') + ' class="' + (cls || '') + '" title="' + esc(tip || '') + '">' + label + '</button>';
+
+const stars = (it) => (it.dmg ? it.dmg + ' dmg' : it.pa + ' phys, ' + it.ma + ' magic') + Object.entries(it.b).map(([k, v]) => ', +' + (v | 0) + ' ' + k).join('');
+const itemLine = (it) => '<span><b style="color:' + RARITY[it.r | 0][1] + '">' + esc(it.name) + '</b><br><span class="small">' + esc(it.slot) + ' · ' + esc(stars(it)) + '</span></span>';
+const elemHtml = (h) => '<h3>Elements <span class="small">(' + (h.ept | 0) + ' points; each rank gives +10% damage with that element and unlocks stronger spells)</span></h3>' + ELEM.filter((e) => okSc(h.cfg, e)).map((e) => '<div class="it"><span><b>' + SCHOOLS[e] + '</b> rank ' + ((h.ep || {})[e] | 0) + '/5</span>' + btn('elem:' + e, '+', !h.ept || ((h.ep || {})[e] | 0) >= 5) + '</div>').join('') + (h.cfg.lib ? '<h3>Books</h3>' + ((h.books || []).length ? h.books.map((id) => btn('read:' + id, 'Read: ' + SKILLS[id].name + ' (lv ' + SKILLS[id].lv + ')', h.lvl < SKILLS[id].lv - 3 || !!h.quiz || !!combatOf(h.id))).join('') : '<span class="small">No books yet. The best tomes are in chests out in the wild.</span>') : '');
+function sheet(h) {
+  let t = '<h3>Skills <span class="small">(' + (h.sp | 0) + ' skill points; new levels unlock stronger skills)</span></h3>';
+  for (const [sc, nm] of Object.entries(SCHOOLS)) {
+    if (!okSc(h.cfg, sc)) continue;
+    t += '<div class="small" style="margin-top:5px"><b>' + nm + '</b></div>' + Object.entries(SKILLS).filter(([, s]) => s.sc === sc).map(([id, s]) =>
+      '<div class="it"><span><b>' + s.name + '</b> <span class="small">' + s.ap + ' AP, cooldown ' + s.cd + ', needs level ' + s.lv + (need(s) ? ', ' + SCHOOLS[s.sc] + ' rank ' + need(s) : '') + (s.tip ? '. ' + esc(s.tip) : '') + '</span></span>' +
+      (h.known.includes(id) ? '<span class="small" style="flex:0">known</span>' : btn('learn:' + id, 'Learn', !h.sp || h.cfg.lib || h.lvl < s.lv || ((h.ep || {})[s.sc] | 0) < need(s))) + '</div>').join('');
+  }
+  t += '<h3>Talents <span class="small">(' + (h.tp | 0) + ' to pick; one more every third level)</span></h3>' + Object.entries(TALENTS).map(([id, [n, d]]) =>
+    '<div class="it"><span><b>' + n + '</b> <span class="small">' + d + '</span></span>' + (h.tal.includes(id) ? '<span class="small" style="flex:0">active</span>' : btn('talent:' + id, 'Pick', !h.tp)) + '</div>').join('');
+  return t + '<div class="row" style="margin-top:10px">' + btn('respec', 'Respec attributes, skills and talents (' + respecCost(h) + 'g, in a town)', h.gold < respecCost(h) || townAt(h) < 0) + '</div>';
+}
+const qz = document.createElement('div');
+qz.style.cssText = 'position:fixed;left:50%;top:28%;transform:translateX(-50%);z-index:50;background:#1b1612;border:2px solid #c9a45c;border-radius:8px;padding:16px 22px;color:#f3d79a;font:16px Georgia,serif;text-align:center;display:none;min-width:280px';
+qz.innerHTML = '<div id="qzt" style="font-weight:bold"></div><div id="qzq" style="font-size:26px;margin:12px 0"></div><input id="qza" type="number" style="width:150px;font-size:18px;text-align:center"> <button id="qzg">Answer</button> <button id="qzx">Close book</button>';
+document.body.appendChild(qz);
+let qzKey = '';
+const sendAns = () => { const v = $('#qza').value; if (v !== '') send({ a: 'ans', v }); $('#qza').value = ''; };
+$('#qzg').onclick = sendAns; $('#qzx').onclick = () => send({ a: 'quitread' });
+$('#qza').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') sendAns(); };
+function drawQuiz(h) {
+  const z = h.quiz;
+  if (!z) { qz.style.display = 'none'; qzKey = ''; return; }
+  const key = z.s + z.i + z.q;
+  if (key !== qzKey) { qzKey = key; $('#qzt').textContent = SKILLS[z.s].name + ' — question ' + (z.i + 1) + ' of ' + z.n; $('#qzq').textContent = z.q + ' = ?'; qz.style.display = 'block'; $('#qza').focus(); }
+}
+function render() {
+  const h = me(); if (!h) return;
+  drawQuiz(h);
+  const c = combatOf(myId), mine = c && c.order[c.i] === myId;
+  html('#party', heroes().filter((p) => p.on).map((p) =>
+    '<b style="color:' + p.cfg.col + '">' + esc(p.name) + '</b> lv ' + (p.lvl | 0) + meter(p.hp, p.mhp, '#c23b30') + meter(p.pa, p.mpa, '#a9b2bd') + meter(p.ma, p.mma, '#6f8cf0') +
+    '<span class="small">' + (p.hp | 0) + '/' + (p.mhp | 0) + ' hp ' + Object.keys(p.st).filter((k) => k !== 'steady').map((k) => STATUS[k].n).join(', ') + '</span>').join('<br>') +
+    '<br>Gold ' + (h.gold | 0) + '<br>' + meter(h.xp, xpNeed(h.lvl), '#e8c34a'));
+  const open = Object.entries(QUESTS).filter(([k]) => S.quests[k].got && !S.quests[k].done);
+  const tn = townAt(h);
+  html('#quests', '<b style="color:#f3d79a">' + (tn >= 0 ? TOWNS[tn].name : ['Meadows', 'Greywood', 'Mirefen', 'Frostreach', 'Barrow Moor', 'Ashlands'][BIOME[h.y][h.x]] + ' · danger ' + levelAt(h.x, h.y)) + '</b><br>' +
+    (open.length ? open.slice(0, 5).map(([k, q]) => '<b>' + q.name + '</b><br><span class="small">' + (S.quests[k].n >= q.n ? 'Return to ' + TOWNS[q.town].name : q.text + ' (' + (S.quests[k].n | 0) + '/' + q.n + ')') + '</span>').join('<br>') : '<span class="small">Town captains have work for you.</span>'));
+  $('#turn').classList.toggle('hidden', !c);
+  if (c) { const a = byId(c.order[c.i]); html('#turn', mine ? '<b>Your turn</b> · ' + (h.ap | 0) + ' AP' : esc(a ? a.name : '...') + ' is acting'); }
+  html('#bar', h.known.map((id, i) => {
+    const s = SKILLS[id];
+    return btn('skill:' + id, (i + 1) + ' ' + s.name + ' (' + s.ap + ')' + (h.cd[id] ? ' ⏳' + (h.cd[id] | 0) : ''), !mine || h.ap < s.ap || h.cd[id], sel === id ? 'sel' : '', s.tip);
+  }).join('') + btn('potion', 'Q Draught ×' + (h.potions | 0), !h.potions || (c && !mine)) + btn('bag', 'I Bag' + (h.pts || h.ept ? ' ★' : ''), !!c) + btn('map', 'M Map') + btn('sound', sound ? '🔊' : '🔇') + (mine ? btn('end', 'End turn (Space)', false, 'primary') : ''));
+  html('#log', S.log.map((t) => '<div>' + esc(t) + '</div>').join(''));
+  let t = '';
+  if (talking && !c && cheb(h, talking) <= 2) {
+    t = '<b>' + talking.name + '</b>';
+    if (talking.role === 'quest') {
+      const list = Object.entries(QUESTS).filter(([k, q]) => q.town === talking.town && !S.quests[k].done);
+      t += list.length ? list.map(([k, q]) => { const s = S.quests[k]; return !s.got ? btn('quest:' + k, 'Accept: ' + q.name + ' (' + q.text + ')') : s.n >= q.n ? btn('quest:' + k, 'Turn in: ' + q.name, false, 'primary') : '<span class="small">' + q.name + ' is under way.</span>'; }).join('') : '<span>You have done all we asked.</span>';
+    } else if (talking.role === 'lib') {
+      t += '<span class="small">The ' + TOWNS[talking.town].name + ' library.' + (h.cfg.lib ? ' Read a book and pass the test to learn its spell.' : ' Only Librarians can unlock these books.') + '</span>';
+      if (h.cfg.lib) { const bs = BOOKABLE().filter((id) => SKILLS[id].lv <= libMax(talking.town) && okSc(h.cfg, SKILLS[id].sc) && !h.known.includes(id)).sort((a, b) => SKILLS[a].lv - SKILLS[b].lv); t += bs.length ? bs.slice(0, 12).map((id) => btn('read:' + id, SKILLS[id].name + ' (lv ' + SKILLS[id].lv + ')', h.lvl < SKILLS[id].lv - 3 || !!h.quiz)).join('') : '<span>You have read every book here.</span>'; }
+    } else if (talking.role === 'portal') { const r = curRealm ? 0 : 1; t += '<span class="small">' + (r ? 'This gate leads to the Hollow Dominion (level 12+). The whole party goes through.' : 'The gate back to the Ashlands.') + '</span>' + btn('realm:' + r, r ? 'Enter the Hollow Dominion' : 'Return to the Ashlands', !!S.combats.length || (r && h.lvl < 12)); } else t += [['potion', 'Healing draught'], ['weapon', 'Weapon'], ['head', 'Head armour'], ['chest', 'Chest armour'], ['hands', 'Gloves'], ['legs', 'Leg armour'], ['feet', 'Boots']].map(([k, n]) => btn('buy:' + k, n + ': ' + shopPrice(h, k) + 'g', h.gold < shopPrice(h, k))).join('') + '<span class="small">Sell spare gear from your bag (I).</span>';
+    if (h.way.length > 1) t += '<span class="small">Waystone travel:</span>' + h.way.filter((i) => i !== talking.town && TOWNS[i].realm === curRealm).map((i) => btn('travel:' + (i | 0), TOWNS[i].name)).join('');
+    t += btn('close', 'Farewell');
+  }
+  $('#talk').classList.toggle('hidden', !t); html('#talk', t);
+  let v = '';
+  if (bag && !c) {
+    v = '<div class="row"><b style="flex:1">' + esc(h.name) + ', ' + esc(raceOf(h).name.split(' ')[0]) + ' ' + esc(h.cfg.title) + ' · damage ' + (+h.dmg) + ' · crit ' + (h.crit | 0) + '%</b>' + btn('bag', 'Close') + '</div><div class="row" style="flex-wrap:wrap">' +
+      Object.entries({ str: 'Strength', fin: 'Finesse', int: 'Intelligence', con: 'Constitution', wit: 'Wits' }).map(([k, n]) => '<span>' + n + ' ' + (h.total[k] | 0) + (h.pts ? ' ' + btn('point:' + k, '+') : '') + '</span>').join(' · ') + (h.pts ? '<b>' + (h.pts | 0) + ' points to spend</b>' : '') + '</div>' + elemHtml(h) + '<h3>Wearing</h3>' +
+      SLOTS.filter((k) => h.eq[k]).map((k) => '<div class="it">' + itemLine(h.eq[k]) + '</div>').join('') + '<h3>Bag (' + h.inv.length + '/24)</h3>' +
+      h.inv.map((it) => '<div class="it">' + itemLine(it) + btn('equip:' + esc(it.id), 'Equip', it.slot === 'weapon' && !h.cfg.weapons.includes(it.wt)) + btn('sell:' + esc(it.id), 'Sell ' + (it.val >> 2) + 'g') + '</div>').join('');
+    v += sheet(h);
+  }
+  $('#inv').classList.toggle('hidden', !v); html('#inv', v);
+}
+
+function act(a) {
+  const [k, v] = a.split(':'), h = me(); if (!h) return;
+  if (k === 'skill') { if (SKILLS[v].tgt === 'self') { send({ a: 'cast', s: v, x: h.x, y: h.y }); sel = null; } else sel = sel === v ? null : v; }
+  if (k === 'potion') send({ a: 'potion' });
+  if (k === 'end') { sel = null; send({ a: 'end' }); }
+  if (k === 'quest') send({ a: 'quest', q: v });
+  if (k === 'buy') send({ a: 'buy', what: v });
+  if (k === 'equip' || k === 'sell') send({ a: k, item: v });
+  if (k === 'point') send({ a: 'point', k: v });
+  if (k === 'elem') send({ a: 'elem', k: v });
+  if (k === 'learn') send({ a: 'learn', s: v });
+  if (k === 'talent') send({ a: 'talent', t: v });
+  if (k === 'respec') send({ a: 'respec' });
+  if (k === 'read') send({ a: 'read', s: v });
+  if (k === 'realm') { send({ a: 'realm', r: +v }); talking = null; }
+  if (k === 'travel') { send({ a: 'travel', to: +v }); talking = null; }
+  if (k === 'close') talking = null;
+  if (k === 'bag') bag = !bag;
+  if (k === 'map') $('#mini').classList.toggle('big');
+  if (k === 'sound') sound = !sound;
+  render();
+}
+document.addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) act(b.dataset.act); });
+
+// ---------- sound (synthesised) ----------
+let AC = null;
+function beep(f, d, type, vol, slide) {
+  if (!sound) return;
+  try {
+    AC = AC || new AudioContext();
+    const o = AC.createOscillator(), v = AC.createGain(), t = AC.currentTime;
+    o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f * slide), t + d);
+    v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.001, t + d);
+    o.connect(v).connect(AC.destination); o.start(t); o.stop(t + d);
+  } catch (e) {}
+}
+
+// ---------- drawing ----------
+const cv = $('#cv'), g = cv.getContext('2d'), mini = $('#mini'), mg = mini.getContext('2d'); mini.width = W; mini.height = H;
+let cam = { x: 0, y: 0 };
+const GROUND = [['#4c6b32','#52722f'], ['#2f4a26','#34502a'], ['#3b4a34','#44513a'], ['#c3ced6','#ccd7de'], ['#4f4a52','#57515a'], ['#3a2a26','#41302a']];
+const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const oval = (x, y, rx, ry, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
+const poly = (c, ...p) => { g.fillStyle = c; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.fill(); };
+const line = (c, w, ...p) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
+
+function tile(x, y, now) {
+  const t = MAP[y][x], b = BIOME[y][x], px = x * TS, py = y * TS, r = hash(x, y, 50);
+  rect(px, py, TS + 1, TS + 1, GROUND[b][r < .5 ? 0 : 1]);
+  if (t === 0 && r < .3) { const c = b === 3 ? '#eef4f8' : b === 5 ? '#c0561f' : b === 4 ? '#7a7484' : '#6d8f42'; line(c, 2, px + r * 100, py + 30, px + r * 100 + 3, py + 22); line(c, 2, px + r * 100 + 6, py + 30, px + r * 100 + 6, py + 24); if (r < .03 && b < 2) oval(px + 14, py + 14, 3, 3, r < .015 ? '#f2d24a' : '#e07ab0'); }
+  if (t === 1) { rect(px, py, TS, TS, b === 3 ? '#8d8478' : '#7a6240'); oval(px + r * 40 + 4, py + r * 300 % 40 + 4, 3, 2, '#5f4c32'); }
+  if (t === 2) { rect(px, py, TS + 1, TS + 1, b === 2 ? '#2b4a44' : b === 5 ? '#b0401a' : b === 3 ? '#3f6f92' : '#24587e'); line('rgba(255,255,255,.22)', 2, px + 8 + Math.sin(now / 600 + x + y) * 5, py + 14 + r * 20, px + 24 + Math.sin(now / 600 + x + y) * 5, py + 14 + r * 20); }
+  if (t === 7) { rect(px, py, TS, TS, '#6b4a2a'); for (let i = 6; i < TS; i += 12) line('#4a3019', 2, px, py + i, px + TS, py + i); }
+  if (t === 5 || t === 6) { rect(px, py, TS, TS, t === 5 ? '#8a7c66' : '#56505a'); g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; g.strokeRect(px + 2, py + 2, 20, 20); g.strokeRect(px + 24, py + 24, 22, 22); g.strokeRect(px + 26, py + 3, 19, 18); }
+  if (t === 4) { rect(px + 6, py + 4, 36, 40, '#77707c'); rect(px + 6, py + 4, 36, 9, '#948c99'); line('#4a4450', 2, px + 20, py + 14, px + 26, py + 28); }
+}
+function prop(x, y) {
+  const t = MAP[y][x], b = BIOME[y][x], px = x * TS + 24, py = y * TS + 40, r = hash(x, y, 51);
+  if (t === 8) {
+    const top = MAP[y - 1][x] !== 8, left = MAP[y][x - 1] !== 8;
+    rect(px - 24, py - 40, 48, 48, top ? '#8a3a28' : '#9a8260');
+    if (top) for (let i = 6; i < 48; i += 11) line('#6a281a', 2, px - 24, py - 40 + i, px + 24, py - 40 + i);
+    else { line('#5a4028', 3, px - 24, py - 40, px - 24, py + 8); if (MAP[y + 1][x] !== 8) { if (left) rect(px - 8, py - 18, 16, 26, '#4a2e18'); else rect(px - 9, py - 22, 18, 14, '#f0c860'); } }
+    return;
+  }
+  if (t !== 3) return;
+  oval(px, py, 17, 6, 'rgba(0,0,0,.3)');
+  if (r < .16) { oval(px, py - 10, 18, 13, '#6c6a70'); oval(px - 5, py - 15, 9, 6, b === 3 ? '#eef4f8' : '#8a888e'); return; }
+  if (b === 5 || b === 4) { line('#2a1e1a', 7, px, py, px, py - 34); line('#2a1e1a', 4, px, py - 20, px - 14, py - 38); line('#2a1e1a', 4, px, py - 27, px + 13, py - 45); return; }
+  rect(px - 4, py - 20, 8, 20, '#4a3220');
+  if (b === 3 || r > .7) { const c = b === 3 ? '#2f5a4a' : '#24462a'; for (let i = 0; i < 3; i++) { poly(c, px - 20 + i * 3, py - 14 - i * 13, px + 20 - i * 3, py - 14 - i * 13, px, py - 40 - i * 13); if (b === 3) poly('#eef4f8', px - 7, py - 31 - i * 13, px + 7, py - 31 - i * 13, px, py - 40 - i * 13); } return; }
+  const c = b === 2 ? ['#3d5a32', '#4c6b3a'] : ['#2f5426', '#3f6a30'];
+  oval(px - 9, py - 27, 15, 14, c[0]); oval(px + 10, py - 28, 14, 14, c[0]); oval(px, py - 40, 17, 16, c[1]);
+}
+
+// Characters: drawn around the feet at (0,0), about 44px tall.
+function figure(look, o, now, moving) {
+  const sw = moving ? Math.sin(now / 80) : 0, bob = moving ? Math.abs(sw) * 2 : Math.sin(now / 500) * .7;
+  if (look === 'beast' || look === 'boar') {
+    for (const [lx, p] of [[-12, 1], [-6, -1], [8, -1], [14, 1]]) line(o.col, 4, lx, -12, lx + sw * p * 5, 0);
+    oval(0, -16 - bob, 17, look === 'boar' ? 12 : 9, o.col); oval(17, -22 - bob, 9, 8, o.col);
+    poly(o.col, 13, -28 - bob, 16, -37 - bob, 20, -28 - bob); poly(o.col, 22, -23 - bob, 31, -18 - bob, 22, -16 - bob);
+    line(o.col, 5, -15, -18 - bob, -26, -25 - bob + sw * 3); oval(19, -24 - bob, 1.8, 1.8, '#ffd24a');
+    if (look === 'boar') { line('#f0e8d0', 3, 26, -17, 31, -24); line('#3a2a1a', 3, -8, -28 - bob, 10, -28 - bob); }
+    return;
+  }
+  if (look === 'spider') {
+    for (let i = 0; i < 4; i++) for (const d of [-1, 1]) line(o.col, 3, d * 6, -14, d * (16 + i * 3), -24 + i * 5 + Math.sin(now / 90 + i) * (moving ? 3 : 0), d * (20 + i * 4), -4 + i);
+    oval(-4, -16, 13, 11, o.col); oval(8, -13, 8, 7, o.col); oval(10, -15, 2, 2, '#f44'); oval(14, -13, 2, 2, '#f44'); oval(-7, -19, 4, 3, '#c33'); return;
+  }
+  if (look === 'wraith') {
+    const f = Math.sin(now / 300) * 4;
+    g.globalAlpha *= .82; poly(o.col, -13, -30 + f, 13, -30 + f, 17, -4 + f, 9, -9 + f, 4, 1 + f, -3, -8 + f, -10, 0 + f, -17, -5 + f);
+    oval(0, -36 + f, 11, 12, o.col); oval(0, -35 + f, 7, 8, '#0c1418'); oval(-3, -36 + f, 2, 2, '#aef'); oval(3, -36 + f, 2, 2, '#aef');
+    line(o.col, 4, -11, -27 + f, -20, -17 + f); line(o.col, 4, 11, -27 + f, 20, -17 + f); g.globalAlpha /= .82; return;
+  }
+  const bone = look === 'skeleton', brute = look === 'brute', imp = look === 'imp';
+  const skin = o.skin || (bone ? '#e4dcc4' : brute || imp ? o.col : '#d9a47c');
+  g.save(); if (brute) g.scale(1.25, 1.15); if (imp) g.scale(.8, .8);
+  if (imp) { poly('#7a2010', -6, -30, -24, -42, -18, -20); poly('#7a2010', 6, -30, 24, -42, 18, -20); }
+  line(o.legs || (bone ? skin : brute ? o.col : '#3a2c22'), bone ? 4 : 6, -5, -15, -5 + sw * 6, -1); line(o.legs || (bone ? skin : brute ? o.col : '#3a2c22'), bone ? 4 : 6, 5, -15, 5 - sw * 6, -1);
+  if (o.cloak) poly(o.cloak, -9, -32 - bob, 9, -32 - bob, 13 - sw * 3, -5, -13 - sw * 3, -5);
+  if (bone) { line(skin, 4, 0, -32 - bob, 0, -15); for (let i = 0; i < 4; i++) line(o.armor || skin, 3, -8, -30 - bob + i * 4, 8, -30 - bob + i * 4); }
+  else { poly(o.armor || o.col, -11, -32 - bob, 11, -32 - bob, 8, -13, -8, -13); rect(-8.5, -17, 17, 4, '#3a2414'); rect(-2, -17, 4, 4, '#c9a45c'); if (o.armor) { rect(-3, -31 - bob, 6, 13, o.col); } }
+  line(skin, bone ? 3 : brute ? 8 : 5, -11, -29 - bob, -15, -18 - sw * 4); line(skin, bone ? 3 : brute ? 8 : 5, 11, -29 - bob, 15, -19 + sw * 4);
+  if (o.gloves) { oval(-15, -18 - sw * 4, 3.5, 3.5, o.gloves); oval(15, -19 + sw * 4, 3.5, 3.5, o.gloves); }
+  const hy = -40 - bob;
+  oval(0, hy, 9, 9.5, skin);
+  if (bone) { oval(-3.5, hy - 1, 2.6, 3, '#1a1410'); oval(3.5, hy - 1, 2.6, 3, '#1a1410'); line('#1a1410', 1.5, -3, hy + 5, 3, hy + 5); }
+  else { oval(-3, hy - 1, 1.6, 1.8, imp ? '#ff0' : '#201810'); oval(3, hy - 1, 1.6, 1.8, imp ? '#ff0' : '#201810'); }
+  if (imp) { line('#3a1008', 3, -6, hy - 7, -11, hy - 16); line('#3a1008', 3, 6, hy - 7, 11, hy - 16); }
+  if (brute) { line('#f0e8d0', 2.5, -4, hy + 6, -5, hy + 1); line('#f0e8d0', 2.5, 4, hy + 6, 5, hy + 1); }
+  if (o.helm) { g.fillStyle = o.helm; g.beginPath(); g.arc(0, hy - 2, 10, Math.PI, 0); g.fill(); rect(-10, hy - 3, 3.5, 9, o.helm); rect(6.5, hy - 3, 3.5, 9, o.helm); }
+  else if (o.hair) { g.fillStyle = o.hair; g.beginPath(); g.arc(0, hy - 2, 10, Math.PI * .95, Math.PI * 2.05); g.fill(); rect(-10, hy - 3, 3, 10, o.hair); rect(7, hy - 3, 3, 10, o.hair); }
+  if (o.horns) { line('#e8dcb0', 3, -6, hy - 7, -11, hy - 18); line('#e8dcb0', 3, 6, hy - 7, 11, hy - 18); }
+  if (o.ears) { poly(skin, -9, hy - 1, -18, hy - 8, -9, hy + 3); poly(skin, 9, hy - 1, 18, hy - 8, 9, hy + 3); }
+  if (o.crown) poly('#ffcc33', -9, hy - 8, -9, hy - 19, -4, hy - 13, 0, hy - 21, 4, hy - 13, 9, hy - 19, 9, hy - 8);
+  const wx = 16, wy = -19 + sw * 4, w = o.weapon, tint = o.wcol || '#d8dde4';
+  if (w === 'sword') { line(tint, 4, wx, wy - 3, wx + 9, wy - 25); line('#c9a45c', 3, wx - 4, wy - 4, wx + 6, wy - 1); }
+  if (w === 'axe') { line('#7a5432', 4, wx - 1, wy + 6, wx + 7, wy - 22); poly(tint, wx + 4, wy - 24, wx + 18, wy - 26, wx + 16, wy - 12, wx + 6, wy - 16); }
+  if (w === 'mace') { line('#7a5432', 4, wx - 1, wy + 6, wx + 7, wy - 18); oval(wx + 8, wy - 22, 6.5, 6.5, tint); }
+  if (w === 'bow') { g.strokeStyle = '#8a5a2a'; g.lineWidth = 3; g.beginPath(); g.arc(wx - 5, wy, 17, -1.2, 1.2); g.stroke(); line('#ddd', 1, wx + 1, wy - 16, wx + 1, wy + 16); }
+  if (w === 'staff' || w === 'wand') { const top = w === 'staff' ? -30 : -17; line('#7a5432', 3, wx, wy + (w === 'staff' ? 16 : 3), wx + 3, wy + top); oval(wx + 3, wy + top, 5, 5, o.orb || '#8cf'); oval(wx + 3, wy + top, 9, 9, 'rgba(140,200,255,.22)'); }
+  g.restore();
+}
+function lookOf(a) {
+  if (a.cls) {
+    const c = a.cfg, e = a.eq, col = (k) => e[k] && WEIGHT[e[k].w][2];
+    return [c.race === 'undead' ? 'skeleton' : 'man', { skin: c.race === 'dragon' ? '#6f9e45' : c.race === 'elf' ? '#ecd6b8' : undefined, horns: c.race === 'dragon', ears: c.race === 'elf', col: c.col, hair: c.race === 'undead' ? null : c.hair, armor: col('chest'), helm: col('head'), gloves: col('hands'), legs: col('legs'), cloak: c.col, weapon: e.weapon && e.weapon.wt, wcol: e.weapon && e.weapon.r ? RARITY[e.weapon.r][1] : null, orb: a.cls === 'pyro' ? '#ff8a3a' : '#7ad0ff' }];
+  }
+  if (a.tpl) { const d = FOES[a.tpl]; return [d.look, { col: d.col, skin: d.skin, hair: d.boss ? '#c04a20' : '#2a1a10', crown: d.crown, weapon: d.look === 'brute' || d.look === 'imp' ? null : d.bow ? 'bow' : d.staff ? 'staff' : d.look === 'skeleton' ? 'sword' : d.name.includes('Ghoul') ? null : 'axe', orb: '#ff8a3a', cloak: d.boss ? '#5a1a1a' : null }]; }
+  if (a.minion) return a.look ? [a.look, { col: a.col, skin: a.col }] : ['skeleton', { col: '#8fd0a8', skin: '#9fd4b0', weapon: 'sword', wcol: '#9cf' }];
+  return ['man', { col: a.col, hair: a.hair, cloak: a.role === 'quest' ? '#6a2a2a' : null, armor: a.role === 'quest' ? '#9aa3ad' : null }];
+}
+function actor(a, now, key) {
+  let v = anim.get(key);
+  const tx = a.x * TS + 24, ty = a.y * TS + 36;
+  if (!v || Math.hypot(tx - v.x, ty - v.y) > TS * 7) anim.set(key, v = { x: tx, y: ty, face: 1, last: 0, lunge: 0 });
+  const dx = tx - v.x, dy = ty - v.y, d = Math.hypot(dx, dy), step = Math.min(d, Math.max(6.5, d * .2));
+  if (d > .5) { v.x += dx / d * step; v.y += dy / d * step; v.last = now; if (Math.abs(dx) > 2) v.face = dx < 0 ? -1 : 1; }
+  const [look, o] = lookOf(a), boss = a.tpl && FOES[a.tpl].boss;
+  oval(v.x, v.y, boss ? 24 : 15, boss ? 8 : 5, 'rgba(0,0,0,.35)');
+  g.save(); g.translate(v.x + Math.sin(v.lunge * 3.14) * 12 * v.face, v.y); g.scale(v.face * (boss ? 1.5 : 1.1), boss ? 1.5 : 1.1);
+  if (a.cls && a.hp <= 0) { g.globalAlpha = .5; g.rotate(-1.5); }
+  figure(look, o, now, now - v.last < 140);
+  g.restore(); v.lunge = Math.max(0, v.lunge - .07);
+  const top = v.y - (boss ? 82 : 62);
+  g.font = 'bold 12px Georgia'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#000';
+  const label = a.name + (a.tpl ? ' ' + (a.lvl | 0) : '');
+  g.strokeText(label, v.x, top); g.fillStyle = a.minion ? '#c9a0ff' : a.tpl ? (boss ? '#ffac33' : '#f0a89a') : a.cls ? '#bfe8ff' : '#f3d79a'; g.fillText(label, v.x, top);
+  if ((a.tpl || a.minion) && (a.hp < a.mhp || a.pa < a.mpa || combatOf(myId) || boss)) [[a.hp, a.mhp, '#d23b30'], [a.pa, a.mpa, '#c0c8d2'], [a.ma, a.mma, '#6f8cf0']].forEach(([val, m, col], i) => { if (m) { rect(v.x - 18, top + 3 + i * 4, 36, 3, '#000'); rect(v.x - 18, top + 3 + i * 4, 36 * Math.max(0, val) / m, 3, col); } });
+  if (a.role === 'quest') { g.font = 'bold 20px Georgia'; const ready = Object.entries(QUESTS).find(([k, q]) => q.town === a.town && S.quests[k].got && !S.quests[k].done && S.quests[k].n >= q.n), fresh = Object.entries(QUESTS).some(([k, q]) => q.town === a.town && !S.quests[k].got); if (ready || fresh) { g.fillStyle = ready ? '#7fc46a' : '#ffd24a'; g.fillText(ready ? '?' : '!', v.x, top - 8 + Math.sin(now / 300) * 3); } }
+}
+const FXCOL = { fire: '#ff7a2a', water: '#7ac8ff', air: '#d0b0ff', magic: '#a8e060', phys: '#fff', earth: '#c49a56', death: '#b060ff', rune: '#6ad8ff' };
+function takeEffects(now) {
+  for (const e of S.fx) {
+    if (e.n <= lastFx) continue;
+    lastFx = e.n;
+    effects.push({ ...e, at: now });
+    if (e.k === 'cast') { const v = anim.get(e.by); if (v) { v.lunge = 1; if (e.tx !== e.x) v.face = e.tx < e.x ? -1 : 1; } const d = SKILLS[e.s].dmg; beep(d && d[0] === 'fire' ? 220 : d && d[0] === 'phys' ? 130 : 520, .22, d && d[0] === 'phys' ? 'square' : 'triangle', .08, d ? .4 : 1.8); }
+    if (e.k === 'level') { beep(440, .5, 'triangle', .12, 2); }
+  }
+}
+// ---------- rune effects ----------
+const RSYM = [[[0,-1,0,1],[0,-.6,.6,-.2]], [[0,-1,0,1],[0,-1,.6,-.5],[.6,-.5,0,0]], [[-.5,-1,.5,0],[.5,-1,-.5,0],[0,0,0,1]], [[-.6,-1,0,0],[0,0,-.6,1],[.6,-1,.6,1]], [[-.5,1,0,-1],[0,-1,.5,1],[-.3,.2,.3,.2]], [[0,-1,0,1],[-.5,-.5,.5,.5]], [[-.5,-1,-.5,1],[-.5,-.2,.5,-1],[-.5,-.2,.5,.8]], [[0,-1,.6,0],[.6,0,0,1],[0,1,-.6,0],[-.6,0,0,-1]]];
+const RCOL = { runebolt: '#6ad8ff', wardrune: '#8ab8ff', snarerune: '#58f0d0', mendrune: '#9bf59b', golemrune: '#ffd36a', blazerune: '#ff8a3a', sunder: '#c89aff', bladerune: '#9ae8ff', ruinrune: '#ff6ad8' };
+function runeSym(cx, cy, sz, seed, col, w) {
+  g.strokeStyle = col; g.lineWidth = w || 2; g.shadowColor = col; g.shadowBlur = 10; g.lineCap = 'round'; g.beginPath();
+  for (const [a, b, c, d] of RSYM[((Math.floor(seed) % 8) + 8) % 8]) { g.moveTo(cx + a * sz, cy + b * sz); g.lineTo(cx + c * sz, cy + d * sz); }
+  g.stroke();
+}
+function glyphRing(cx, cy, rx, ry, rot, col) {
+  g.save(); g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = 14; g.lineWidth = 3;
+  g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 6.283); g.stroke();
+  g.lineWidth = 1.5; g.beginPath(); g.ellipse(cx, cy, rx * .76, ry * .76, 0, 0, 6.283); g.stroke();
+  for (let i = 0; i < 8; i++) { const an = rot + i / 8 * 6.283; runeSym(cx + Math.cos(an) * rx * .88, cy + Math.sin(an) * ry * .88, Math.max(4, rx * .085), i, col, 1.6); }
+  g.beginPath(); for (let i = 0; i <= 3; i++) { const an = -rot * 1.3 + i / 3 * 6.283, px = cx + Math.cos(an) * rx * .68, py = cy + Math.sin(an) * ry * .68; i ? g.lineTo(px, py) : g.moveTo(px, py); } g.stroke();
+  g.restore();
+}
+function beam(px, py, w, h, col, a) {
+  if (w <= 0 || h <= 0 || a <= 0) return;
+  const gr = g.createLinearGradient(0, py - h, 0, py); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.75, col); gr.addColorStop(1, '#fff');
+  g.save(); g.globalAlpha *= a; g.fillStyle = gr; g.fillRect(px - w, py - h, w * 2, h); g.restore();
+}
+function runeFx(e, t, x, y, tx, ty) {
+  const col = RCOL[e.s] || '#6ad8ff', R = (e.r || 0) + .5, self = e.tx === e.x && e.ty === e.y, sm = !!SKILLS[e.s].summon, sky = e.s === 'ruinrune' || e.s === 'sunder';
+  const ease = (v) => 1 - (1 - v) * (1 - v), cs = Math.cos, sn = Math.sin;
+  g.save(); g.globalCompositeOperation = 'lighter';
+  if (t < .4) { // runic casting circle at the caster's feet
+    const p = t / .4, a = sn(p * Math.PI);
+    g.globalAlpha = a; glyphRing(x, y + 24, 34 + p * 22, 13 + p * 9, t * 9, col);
+    for (let k = 0; k < 6; k++) { const an = k * 1.05 + t * 6, ry = (p * 1.6 + k * .17) % 1; g.globalAlpha = a * (1 - ry); runeSym(x + cs(an) * 24, y + 22 - ry * 60, 6, k, col, 1.6); }
+  }
+  if (self) { // runes orbit and shield the caster
+    const a = sn(Math.PI * Math.min(1, Math.max(0, (t - .05) / .9)));
+    g.globalAlpha = a; glyphRing(x, y + 26, 44 + sn(t * 12) * 3, 17, -t * 6, col);
+    for (let k = 0; k < 5; k++) { const an = t * 10 + k * 1.2566; g.globalAlpha = a; runeSym(x + cs(an) * 36, y - 4 + sn(an) * 14, 8, k + 3, col, 2); }
+    g.restore(); return;
+  }
+  if (!sky && t > .15 && t < .5) { // a rune flies out, trailing smaller runes
+    const p = (t - .15) / .35, at = (q) => [x + (tx - x) * q, y - 8 + (ty - y) * q - sn(q * Math.PI) * 26];
+    for (let k = 6; k >= 1; k--) { const [qx, qy] = at(Math.max(0, p - k * .045)); g.globalAlpha = (1 - k / 7) * .8; oval(qx, qy, 6 - k * .6, 6 - k * .6, col); }
+    const [px, py] = at(p); g.globalAlpha = 1; runeSym(px, py, 15, t * 30, col, 3.2); runeSym(px, py, 12, t * 30, '#fff', 1.8);
+  }
+  if (sky && t > .08 && t < .45) { // a great rune forms overhead and falls
+    const f = ease((t - .08) / .37);
+    if (e.s === 'ruinrune') { g.globalAlpha = Math.min(1, (t - .08) * 6); glyphRing(tx, ty - 150, R * TS * 1.1, R * TS * .5, t * 6, col); }
+    g.globalAlpha = .4 + .6 * f; runeSym(tx, ty - 220 * (1 - f) - (e.s === 'ruinrune' ? 150 : 0) * (1 - f), e.s === 'ruinrune' ? 52 : 34, e.s === 'ruinrune' ? 7 : 6, col, 5);
+  }
+  const p = (t - .42) / .58;
+  if (p >= 0) {
+    const a = 1 - p, q = Math.min(1, p * 4);
+    g.globalAlpha = Math.max(0, .9 - p * 3); oval(tx, ty + 6, 26 + p * 55 * R, 16 + p * 32 * R, '#fff');
+    if (sm) { // runes spiral in, take form, then burst upward
+      if (p < .55) { const u = p / .55; for (let k = 0; k < 12; k++) { const ang = k * .5236 + u * 9, rad = (1 - ease(u)) * (R * TS + 60) + 8; g.globalAlpha = .4 + u * .6; runeSym(tx + cs(ang) * rad, ty + 4 + sn(ang) * rad * .55, 9, k, col, 2); } g.globalAlpha = u; glyphRing(tx, ty + 8, R * TS * .9, R * TS * .5, p * 10, col); }
+      else { const r2 = (p - .55) / .45; g.globalAlpha = 1 - r2; glyphRing(tx, ty + 8, R * TS * (1 + r2 * .4), R * TS * (.55 + r2 * .2), p * 10, col); beam(tx, ty + 8, 26 * (1 - r2) + 4, 200 * Math.min(1, r2 * 5), col, 1 - r2); for (let k = 0; k < 8; k++) { g.globalAlpha = 1 - r2; runeSym(tx + (k - 3.5) * 14, ty - r2 * 90 - (k % 3) * 12, 8, k, col, 1.6); } }
+    } else if (e.s === 'mendrune') { // soft rising runes
+      for (let k = 0; k < 7; k++) { const ry = (p * 1.3 + k * .15) % 1; g.globalAlpha = a * (1 - ry); runeSym(tx + (k - 3) * 9, ty + 10 - ry * 90, 8, k, col, 2); }
+      g.globalAlpha = a; glyphRing(tx, ty + 22, 30 + p * 14, 12 + p * 6, p * 5, col); beam(tx, ty + 24, 14 * a, 120 * Math.min(1, p * 5), col, a * .6);
+    } else if (e.s === 'sunder') { // slam: shockwaves and cracks of light
+      g.globalAlpha = a; g.strokeStyle = col; g.lineWidth = 5; g.shadowColor = col; g.shadowBlur = 14;
+      for (let k = 0; k < 2; k++) { g.globalAlpha = a * (k ? .5 : 1); g.beginPath(); g.ellipse(tx, ty + 8, ease(p) * TS * (2.2 + k), ease(p) * TS * (1.2 + k * .5), 0, 0, 6.283); g.stroke(); }
+      for (let k = 0; k < 8; k++) { const an = k * .785 + .3, d = ease(Math.min(1, p * 2)) * TS * 1.6; g.globalAlpha = a; line(col, 3, tx + cs(an) * 10, ty + 8 + sn(an) * 6, tx + cs(an) * d, ty + 8 + sn(an) * d * .55); }
+      g.globalAlpha = a; glyphRing(tx, ty + 8, TS * 1.1, TS * .6, p * 8, col);
+    } else if (e.s === 'ruinrune') { // beams of runic light rain down
+      g.globalAlpha = a; glyphRing(tx, ty + 8, R * TS * (.6 + q * .5), R * TS * (.35 + q * .28), p * 5, col);
+      for (let k = 0; k < 9; k++) { const loc = Math.max(0, Math.min(1, (p - k * .05) * 3)), bx = tx + (k - 4) * R * TS / 4.2; beam(bx, ty + 8 + (k % 2) * 12, 15 * (1 - p), 300 * loc, col, 1 - p); }
+      g.globalAlpha = Math.max(0, .6 - p); oval(tx, ty + 6, R * TS * (.4 + p * 1.2), R * TS * (.25 + p * .7), col);
+      for (let k = 0; k < 16; k++) { const an = k * .39 + p, d = ease(p) * TS * (R + 1.5); g.globalAlpha = a; runeSym(tx + cs(an) * d, ty + 4 + sn(an) * d * .6 - p * 30, 9, k, col, 2); }
+    } else { // generic burst: bolt, snare, glyph
+      g.globalAlpha = a; glyphRing(tx, ty + 8, R * TS * (.5 + q * .5), R * TS * (.28 + q * .3), p * 6, col);
+      beam(tx, ty + 8, (10 + R * 8) * a, 150 * Math.min(1, p * 6), col, a);
+      for (let k = 0; k < 10; k++) { const an = k * .628 + p, d = ease(p) * TS * (R + 1.3); g.globalAlpha = a; runeSym(tx + cs(an) * d, ty + 4 + sn(an) * d * .6 - p * 24, 8, k, col, 1.8); }
+      if (e.s === 'blazerune') for (let k = 0; k < 14; k++) { const ry = (p * 1.4 + k * .13) % 1; g.globalAlpha = a * (1 - ry); oval(tx + sn(k * 12.9) * TS * R, ty + 8 - ry * 70, 7 * (1 - ry) + 2, 9 * (1 - ry) + 2, k % 2 ? '#ffb347' : '#ff5a1e'); }
+      if (e.s === 'snarerune') for (let k = 0; k < 8; k++) { const an = k * .785, bx = tx + cs(an) * R * TS * .8, by = ty + 8 + sn(an) * R * TS * .45, hh = 26 * ease(Math.min(1, p * 3)); g.globalAlpha = a; poly(col, bx - 5, by, bx + 5, by, bx, by - hh); }
+    }
+  }
+  g.restore();
+}
+function drawEffects(now) {
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const e = effects[i], t = (now - e.at) / (e.k === 'cast' && SKILLS[e.s] && SKILLS[e.s].sc === 'rune' ? 1500 : 900);
+    if (t >= 1) { effects.splice(i, 1); continue; }
+    const x = e.x * TS + 24, y = e.y * TS + 16;
+    if (e.k === 'num') { g.globalAlpha = 1 - t * t; g.font = 'bold 18px Georgia'; g.textAlign = 'center'; g.strokeStyle = '#000'; g.lineWidth = 4; g.strokeText(e.v, x, y - 20 - t * 30); g.fillStyle = e.t === 'phys' ? '#ffe9d0' : FXCOL[e.t]; g.fillText(e.v, x, y - 20 - t * 30); }
+    if (e.k === 'level') { g.globalAlpha = 1 - t; g.strokeStyle = '#ffd24a'; g.lineWidth = 4; g.beginPath(); g.arc(x, y + 16, 10 + t * 60, 0, 7); g.stroke(); }
+    if (e.k === 'cast') {
+      const s = SKILLS[e.s], col = s.dmg ? FXCOL[s.dmg[0]] : '#ffe28a', tx = e.tx * TS + 24, ty = e.ty * TS + 16;
+      if (s.sc === 'rune') runeFx(e, t, x, y, tx, ty);
+      else if (t < .35 && (e.tx !== e.x || e.ty !== e.y)) { const p = t / .35, px = x + (tx - x) * p, py = y + (ty - y) * p; line(col, 4, px - (tx - x) * .08, py - (ty - y) * .08, px, py); oval(px, py, 5, 5, col); }
+      else if (s.dmg || s.surf || s.heal || s.summon) { g.globalAlpha = 1 - t; oval(tx, ty + 8, (e.r + .5) * TS * (.5 + t * .6), (e.r + .5) * TS * (.4 + t * .5), col); for (let k = 0; k < 10; k++) oval(tx + Math.cos(k) * t * TS * (e.r + 1), ty + Math.sin(k * 2.3) * t * TS * (e.r + 1) - t * 20, 3, 3, col); }
+    }
+    g.globalAlpha = 1;
+  }
+}
+
+// minimap: the world is painted once, then fog and markers on top
+const worldImg = document.createElement('canvas'); worldImg.width = W; worldImg.height = H;
+function buildWorldImg() { const w = worldImg.getContext('2d'); for (let y = 0; y < H; y++) { let x0 = 0, cur = null; for (let x = 0; x <= W; x++) { const t = x < W ? MAP[y][x] : -1, f = x === W ? null : t === 2 ? '#24587e' : t === 1 || t === 7 ? '#b89860' : t === 5 || t === 8 ? '#e0c890' : t === 3 ? '#223018' : GROUND[BIOME[y][x]][0]; if (f !== cur) { if (cur) { w.fillStyle = cur; w.fillRect(x0, y, x - x0, 1); } cur = f; x0 = x; } } } }
+buildWorldImg(); wiReady = true;
+let miniAt = 0;
+function drawMini(h, now) {
+  if (now - miniAt < 200) return; miniAt = now;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) seenMap[curRealm + ':' + ((h.x >> 4) + i) + ',' + ((h.y >> 4) + j)] = 1;
+  mg.fillStyle = '#0d0b09'; mg.fillRect(0, 0, W, H);
+  for (const k in seenMap) { if (!k.startsWith(curRealm + ':')) continue; const [i, j] = k.slice(2).split(',').map(Number); if (i >= 0 && j >= 0 && i * 16 < W && j * 16 < H) mg.drawImage(worldImg, i * 16, j * 16, 16, 16, i * 16, j * 16, 16, 16); }
+  mg.font = 'bold 26px Georgia'; mg.textAlign = 'center';
+  TOWNS.forEach((t, i) => { if (t.realm !== curRealm) return; mg.fillStyle = h.way.includes(i) ? '#ffd24a' : '#998'; mg.fillRect(t.x - 7, t.y - 7, 14, 14); mg.fillText(t.name, t.x, t.y - 14); });
+  for (const [tpl, x, y, , br] of BOSSES) { if (br !== curRealm) continue; const dead = Object.entries(QUESTS).some(([k, q]) => q.tpl === tpl && S.quests[k].n); if (!dead) { mg.fillStyle = '#f55'; mg.fillText('☠', x, y + 3); } }
+  for (const p of heroes()) if (p.on) { mg.fillStyle = p.id === myId ? '#fff' : '#6cf'; mg.fillRect(p.x - 3, p.y - 3, 7, 7); }
+}
+
+function draw(now) {
+  requestAnimationFrame(draw);
+  if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
+  const h = me(); if (!h) return;
+  takeEffects(now);
+  const z = innerWidth < 800 ? .75 : 1, vw = cv.width / z, vh = cv.height / z;
+  const hv = anim.get(myId), fx0 = hv ? hv.x : h.x * TS + 24, fy0 = hv ? hv.y : h.y * TS + 36;
+  cam = { x: Math.round(Math.max(0, Math.min(W * TS - vw, fx0 - vw / 2))), y: Math.round(Math.max(0, Math.min(H * TS - vh, fy0 - vh / 2))), z };
+  g.setTransform(z, 0, 0, z, -cam.x * z, -cam.y * z);
+  const x0 = Math.max(1, Math.floor(cam.x / TS) - 1), x1 = Math.min(W - 2, x0 + Math.ceil(vw / TS) + 2), y0 = Math.max(1, Math.floor(cam.y / TS) - 1), y1 = Math.min(H - 2, y0 + Math.ceil(vh / TS) + 3);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) tile(x, y, now);
+  for (const k in S.surf) { const [x, y] = k.split(',').map(Number), t = S.surf[k].t; oval(x * TS + 24, y * TS + 24, 27, 23, { water: 'rgba(80,170,255,.5)', oil: 'rgba(20,14,6,.75)', poison: 'rgba(130,210,60,.5)', fire: 'rgba(255,110,30,.45)', electric: 'rgba(200,170,255,.65)', mud: 'rgba(110,80,40,.65)', blackfire: 'rgba(90,30,140,.55)', rune: 'rgba(90,210,255,.5)' }[t]); if (t === 'rune') { g.save(); g.globalCompositeOperation = 'lighter'; glyphRing(x * TS + 24, y * TS + 24, 24, 20, now / 500, '#58f0d0'); g.restore(); } if (t === 'fire' || t === 'blackfire') for (let i = 0; i < 3; i++) { const fx1 = x * TS + 10 + i * 14, hh = 16 + Math.sin(now / 90 + i + x) * 7; poly(t === 'fire' ? '#ff9a2a' : '#8a3ad0', fx1 - 7, y * TS + 36, fx1, y * TS + 36 - hh, fx1 + 7, y * TS + 36); } }
+  const c = combatOf(myId), a = c && byId(c.order[c.i]);
+  if (c && c.order[c.i] === myId && !sel) { const R = h.ap * reach(h); g.fillStyle = 'rgba(255,255,255,.08)'; for (let y = h.y - R; y <= h.y + R; y++) for (let x = h.x - R; x <= h.x + R; x++) if (walk(x, y)) g.fillRect(x * TS + 2, y * TS + 2, TS - 4, TS - 4); }
+  if (a) { g.strokeStyle = '#ffd24a'; g.lineWidth = 3; g.beginPath(); g.ellipse(a.x * TS + 24, a.y * TS + 36, 22, 11, 0, 0, 7); g.stroke(); }
+  if (hover && walk(hover.x, hover.y)) { const r = sel ? SKILLS[sel].r || 0 : 0; g.strokeStyle = sel ? (canCast(h, sel, hover) ? '#e0584a' : '#7fc46a') : 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.strokeRect((hover.x - r) * TS, (hover.y - r) * TS, TS * (2 * r + 1), TS * (2 * r + 1)); }
+  // draw row by row so trees and houses overlap characters correctly
+  const rows = {}, put = (o, key) => { if (o.x >= x0 - 1 && o.x <= x1 + 1 && o.y >= y0 - 1 && o.y <= y1 + 1) (rows[o.y] = rows[o.y] || []).push([o, key]); };
+  for (const n of NPCS) put(n, n.id);
+  for (const f of S.foes) if (f.hp > 0) put(f, f.id);
+  for (const m of S.minions || []) if (m.hp > 0) put(m, m.id);
+  for (const p of heroes()) if (p.on) put(p, p.id);
+  CHESTS.forEach(([x, y], i) => put({ x, y, chest: true, open: S.chests[i] }, 'c' + i));
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) prop(x, y);
+    for (const t of TOWNS) if (t.realm === curRealm && t.y === y && Math.abs(t.x - h.x) < 30) { const px = t.x * TS + 24, py = y * TS + 30; oval(px, py + 8, 20, 7, '#4a4650'); poly('#8a86a0', px - 11, py + 6, px - 7, py - 36, px, py - 46, px + 7, py - 36, px + 11, py + 6); oval(px, py - 18, 5 + Math.sin(now / 400), 8, '#7ae0ff'); g.font = 'bold 16px Georgia'; g.textAlign = 'center'; g.fillStyle = '#f3d79a'; g.fillText(t.name, px, py - 56); }
+    for (const [o, key] of rows[y] || []) {
+      if (!o.chest) { actor(o, now, key); continue; }
+      const px = o.x * TS + 10, py = o.y * TS + 16;
+      rect(px, py + 8, 28, 18, '#6b4220'); rect(px, py + (o.open ? -6 : 0), 28, 10, '#8a5a2a'); rect(px + 12, py + 6, 4, 10, '#ffd24a'); if (o.open) rect(px + 2, py + 5, 24, 5, '#1a1008');
+    }
+  }
+  drawEffects(now);
+  const day = (Math.sin((S.t || 0) / 1400) + 1) / 2;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  const night = Math.max(0, .45 - day) * .9;
+  if (night > 0) rect(0, 0, cv.width, cv.height, 'rgba(8,10,40,' + night + ')');
+  if (BIOME[h.y][h.x] === 3 || BIOME[h.y][h.x] === 5) { const snow = BIOME[h.y][h.x] === 3; for (let i = 0; i < 70; i++) oval((i * 197 + now / (snow ? 30 : 60) * (1 + i % 3)) % cv.width, (i * 131 + (snow ? 1 : -1) * now / (snow ? 14 : 25) % cv.height + cv.height) % cv.height, 1.8, 1.8, snow ? '#fff' : '#ff8a3a'); }
+  drawMini(h, now);
+}
+const tileAt = (e) => ({ x: Math.floor((e.clientX / (cam.z || 1) + cam.x) / TS), y: Math.floor((e.clientY / (cam.z || 1) + cam.y) / TS) });
+cv.addEventListener('pointermove', (e) => { hover = tileAt(e); });
+cv.addEventListener('pointerdown', (e) => {
+  const h = me(); if (!h) return;
+  let t = tileAt(e);
+  // clicking a character's head or body counts as their tile
+  const who = everyone().concat(NPCS).find((a) => a.hp !== 0 && a.x === t.x && a.y === t.y + 1 && !at(t.x, t.y));
+  if (who) t = { x: who.x, y: who.y };
+  hover = t; bag = false;
+  if (sel) {
+    const why = canCast(h, sel, t);
+    if (why) return toast(why);
+    send({ a: 'cast', s: sel, x: t.x, y: t.y }); sel = null; return render();
+  }
+  const n = NPCS.find((n) => n.x === t.x && n.y === t.y);
+  talking = n || null;
+  if (n && cheb(h, n) > 2) send({ a: 'move', x: n.x, y: n.y + 1 });
+  else if (!n) send({ a: 'move', x: t.x, y: t.y });
+  render();
+});
+cv.addEventListener('contextmenu', (e) => { e.preventDefault(); sel = null; render(); });
+mini.addEventListener('pointerdown', () => act('map'));
+const DIRS = { w: [0,-1], a: [-1,0], s: [0,1], d: [1,0], arrowup: [0,-1], arrowleft: [-1,0], arrowdown: [0,1], arrowright: [1,0] };
+addEventListener('keydown', (e) => {
+  const h = me(); if (!h) return;
+  if (e.target && e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (DIRS[k]) { e.preventDefault(); held.add(k); return; }
+  const b = document.querySelectorAll('#bar button[data-act^="skill"]')[+e.key - 1];
+  if (e.key >= '1' && e.key <= '9' && b && !b.disabled) act(b.dataset.act);
+  if (e.code === 'Space') { e.preventDefault(); const c = combatOf(myId); if (c && c.order[c.i] === myId) act('end'); }
+  if (k === 'i' && !combatOf(myId)) act('bag');
+  if (k === 'm') act('map');
+  if (k === 'q') act('potion');
+  if (e.key === 'Escape') { sel = null; talking = null; bag = false; $('#mini').classList.remove('big'); render(); }
+});
+addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
+addEventListener('blur', () => held.clear());
+setInterval(() => {
+  const h = me(); if (!h || !held.size || combatOf(myId)) return;
+  let dx = 0, dy = 0; for (const k of held) { dx += DIRS[k][0]; dy += DIRS[k][1]; }
+  dx = Math.sign(dx); dy = Math.sign(dy);
+  if ((dx || dy) && walk(h.x + dx, h.y + dy)) { talking = null; send({ a: 'move', x: h.x + dx, y: h.y + dy }); }
+}, 125);
+
+let CR = null;
+const collectCfg = () => CR;
+function loadPreset(k) { const keep = CR && CR.race; CR = JSON.parse(JSON.stringify(PRESETS[k])); CR.base = k; CR.race = keep || 'human'; CR.ep = {}; drawCreator(); }
+function drawCreator() {
+  const left = 30 - sumAttr(CR.attr), o = (on, a, t, tip) => '<button data-cr="' + a + '" class="' + (on ? 'sel' : '') + '" title="' + esc(tip || '') + '">' + t + '</button>';
+  $('#creator').innerHTML = '<div class="cr"><div class="row"><select id="cpre">' + Object.entries(PRESETS).map(([k, p]) => '<option value="' + k + '"' + (CR.base === k ? ' selected' : '') + '>Start from: ' + p.label + '</option>').join('') + '</select><input id="ctitle" maxlength="20" placeholder="Name your class" value="' + esc(CR.title) + '"></div>' +
+    '<b>Race</b> <span class="small">(hover for bonuses)</span><div class="opts">' + Object.entries(RACES).map(([k, r]) => o(CR.race === k, 'race:' + k, r.name, r.tip)).join('') + '</div>' + (deadly({ cfg: CR }) ? '<div class="small" style="margin:-4px 0 8px">Undead Necromancer: 10% stronger!</div>' : '') +
+    '<b>Main attribute</b> <span class="small">(boosts weapon damage)</span><div class="opts">' + Object.entries(ATTRN).map(([k, n]) => o(CR.main === k, 'main:' + k, n)).join('') + '</div>' +
+    '<b>Weapons you can use</b> <span class="small">(up to 3 types)</span><div class="opts">' + Object.keys(WTYPES).map((w) => o(CR.weapons.includes(w), 'wep:' + w, w)).join('') + '</div>' +
+    '<b>Starting armour</b><div class="opts">' + ['Heavy', 'Medium', 'Light'].map((n, i) => o(CR.armor === i, 'arm:' + i, n)).join('') + '</div>' +
+    '<b>Attributes</b> <span class="small">(' + left + ' points left; 2 to 14 each)</span><div class="opts">' + Object.entries(ATTRN).map(([k, n]) => '<span>' + n + ' ' + CR.attr[k] + ' ' + o(0, 'att:' + k + ':-1', '\u2212') + o(0, 'att:' + k + ':1', '+') + '</span>').join('') + '</div>' +
+    '<b>Elements</b> <span class="small">(' + (3 - sumAttr(CR.ep || {})) + ' points left; each rank is +10% damage and unlocks stronger spells)</span><div class="opts">' + ELEM.filter((e) => okSc(CR, e)).map((e) => '<span>' + SCHOOLS[e] + ' ' + ((CR.ep || {})[e] | 0) + ' ' + o(0, 'ep:' + e + ':-1', '\u2212') + o(0, 'ep:' + e + ':1', '+') + '</span>').join('') + '</div>' +
+    '<b>Starting skills</b> <span class="small">(pick up to 4; you gain a skill point every level)</span><div class="opts">' + Object.entries(SKILLS).filter(([, s]) => s.sc && s.lv <= 1 && okSc(CR, s.sc)).map(([id, s]) => o(CR.skills.includes(id), 'sk:' + id, s.name + ' (' + SCHOOLS[s.sc] + ')', s.tip || '')).join('') + '</div>' +
+    '<b>Talents</b> <span class="small">(pick 2; hover for details; you earn another every third level)</span><div class="opts">' + Object.entries(TALENTS).map(([id, [n, d]]) => o(CR.tal.includes(id), 'tal:' + id, n, d)).join('') + '</div>' +
+    '<div class="row"><span class="small">Outfit</span><input type="color" id="ccol" value="' + CR.col + '" style="width:54px;padding:2px"><span class="small">Hair</span><input type="color" id="chair" value="' + CR.hair + '" style="width:54px;padding:2px"></div></div>';
+}
+$('#creator').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cr]'); if (!b) return;
+  const [k, v, d] = b.dataset.cr.split(':'), tog = (a, x, max) => { const i = a.indexOf(x); if (i >= 0) a.splice(i, 1); else if (a.length < max) a.push(x); };
+  if (k === 'main') CR.main = v;
+  if (k === 'race') CR.race = v;
+  if (k === 'ep') { CR.ep = CR.ep || {}; const n = (CR.ep[v] | 0) + +d; if (n >= 0 && n <= 5 && (+d < 0 || sumAttr(CR.ep) < 3)) CR.ep[v] = n; }
+  if (k === 'wep') tog(CR.weapons, v, 3);
+  if (k === 'arm') CR.armor = +v;
+  if (k === 'sk') tog(CR.skills, v, 4);
+  if (k === 'tal') tog(CR.tal, v, 2);
+  if (k === 'att') { const n = CR.attr[v] + +d; if (n >= 2 && n <= 14 && (+d < 0 || sumAttr(CR.attr) < 30)) CR.attr[v] = n; }
+  drawCreator();
+});
+$('#creator').addEventListener('change', (e) => { if (e.target.id === 'cpre') loadPreset(e.target.value); });
+$('#creator').addEventListener('input', (e) => { const t = e.target; if (t.id === 'ctitle') CR.title = t.value; if (t.id === 'ccol') CR.col = t.value; if (t.id === 'chair') CR.hair = t.value; });
+loadPreset('warrior');
+$('#play').onclick = playMine;
+$('#join').onclick = joinWorld;
+$('#host').onclick = () => (peer ? stopHosting() : startHosting());
+$('#leave').onclick = quit;
+$('#wipe').onclick = () => {
+  const i = +$('#slot').value;
+  if (confirm('Delete World ' + i + ' for good?')) { try { localStorage.removeItem('ch3_world' + i); } catch (e) {} delete Store.mem['world' + i]; try { localStorage.removeItem('ch3_seen_' + i); } catch (e) {} slots(); }
+};
+function saveAll() { save(); if (myId) Store.set('seen_' + (isHost ? slot : 'guest'), seenMap); }
+addEventListener('beforeunload', saveAll);
+setInterval(saveAll, 5000);
+slots(); requestAnimationFrame(draw);
+</script>
+</body>
+</html>
